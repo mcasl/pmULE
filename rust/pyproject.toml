@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "pmule-rs"
+version = "0.0.1"
+description = "Aceleración opcional (Rust/PyO3) de los kernels numéricos de pmULE"
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+[tool.maturin]
+module-name = "pmule_rs"
