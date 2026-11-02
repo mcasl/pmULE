@@ -24,6 +24,7 @@ Python sigue siendo la referencia (oráculo de los tests) y el respaldo cuando `
   de bitsets y de contadores para nada), pero la vista pública sí los tiene, como en la teoría. Nombres configurables y error si chocan con una actividad.
 - **CPM con desfases** (`cpm_lags`, `lags.rs`): arcos start→i (disponibilidad), j→finish (plazo de entrega) y precedencias con desfase;
   τ = ‖R′·t + R_prec·ℓ‖∞ por DP, y fracción de rutas críticas por nudo y por arco (∂τ/∂tᵢ y ∂τ/∂ℓ) sin enumerar rutas.
+- Expuesto en Python: `ProjectGraph.tau(d, lags=)`, `tau_sensitivity(d, lags=)`, `lag_sensitivity(d, lags)` y `edges_roy()` (claves `("start", a)`, `(a, b)`, `(a, "finish")`). Con pocas rutas (o `PMULE_RS=0`) se calcula enumerando las cadenas de R′ en Python; con muchas rutas (o `force`) con `cpm_lags` en Rust. Tests: `src/test_lags.py`.
 - **Fondahl** (`fondahl_rs.rs`, `fondahl`): construcción directa del grafo de flechas, mismas listas de arcos que `fondahl_construct`.
 - **Simplificación de ficticias** (`simplify.rs`, `simplify_ops`): el motor de decisiones de `_simplify_local` (conjuntos A(n) como bitsets,
   contraer/eliminar en orden alfabético de ficticias). Devuelve la lista de operaciones aceptadas y Python las reproduce con las mismas llamadas
@@ -67,5 +68,5 @@ comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay ac
 - Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito.
 
 ## Pendiente
-Construir el `nx.DiGraph` final sin pasar por networkx (relabel topológico), exponer `cpm_lags` en `ProjectGraph.tau(..., lags=)`,
+Construir el `nx.DiGraph` final sin pasar por networkx (relabel topológico), 
 crashing/Ackoff (corte mínimo), caché de R en `ProjectGraph`, wheel manylinux x86_64 para legio2 y CI.

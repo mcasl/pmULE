@@ -24,6 +24,7 @@ _UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rá
 _UMBRAL_ACTIVIDADES_FONDAHL = 300  # por debajo, Fondahl en Python ya es rápido
 _UMBRAL_ARCOS_SIMPLIFY = 300   # por debajo, la simplificación de ficticias en Python ya es rápida
 _RS_CACHE_PREDS: dict = {}
+START, FINISH = "start", "finish"   # nodos explícitos del grafo de Roy en las claves de ``lags`` (ver ProjectGraph.tau)
 
 
 def _rs_modo() -> str:
@@ -4472,18 +4473,26 @@ class ProjectGraph:
     # Analítica: tau, tau_sensitivity, svd_approximation_error
     # ------------------------------------------------------------------
 
-    def tau(self, durations: dict) -> float:
+    def tau(self, durations: dict, lags: dict = None) -> float:
         """‖R·t‖∞ — completion-time formula (Pasos 1-2 del paper).
 
         Parameters
         ----------
         durations : dict
             {nombre_actividad: duración} para actividades no-dummy.
+        lags : dict, opcional
+            Desfases sobre los arcos del grafo de Roy reducido con nodos ``start`` y ``finish`` explícitos:
+            ``{("start", a): fecha de disponibilidad de a, (a, "finish"): plazo de entrega tras a,
+            (a, b): desfase de la precedencia a→b}`` (las claves con ``start``/``finish`` sólo valen para
+            actividades sin predecesoras / sin sucesoras; ``a→b`` debe ser una precedencia inmediata).
+            Entonces τ = ‖R′·t + R_prec·ℓ‖∞. Ver ``lag_sensitivity`` y ``edges_roy``.
 
         Returns
         -------
         float  τ = max_{rutas p} Σ_{i∈p} t_i
         """
+        if lags:
+            return self._analisis_lags(durations, lags)[0]
         P = self._rs_project()                # muchas rutas: DP en Rust, sin construir R
         if P is not None:
             return float(P.cpm(np.array([durations.get(a, 0.0) for a in P.names()], dtype=float))["tau"])
@@ -4491,8 +4500,8 @@ class ProjectGraph:
         t = np.array([durations.get(a, 0.0) for a in R.columns])
         return float(np.max(R.values @ t))
 
-    def tau_sensitivity(self, durations: dict) -> "pd.Series":
-        """∂τ/∂t_i — peso de cada actividad en el tiempo de compleción.
+    def tau_sensitivity(self, durations: dict, lags: dict = None) -> "pd.Series":
+        """∂τ/∂t_i — peso de cada actividad en el tiempo de compleción (con ``lags``, como en ``tau``).
 
         Si hay una sola ruta crítica los pesos son 0/1.
         Con k rutas críticas de igual longitud se distribuyen
@@ -4502,6 +4511,8 @@ class ProjectGraph:
         -------
         pd.Series indexada por actividad, orden descendente.
         """
+        if lags:
+            return self._analisis_lags(durations, lags)[1].sort_values(ascending=False)
         P = self._rs_project()                # muchas rutas: DP en Rust, sin construir R
         if P is not None:
             g, _ = P.sensitivity(np.array([durations.get(a, 0.0) for a in P.names()], dtype=float))
@@ -4554,6 +4565,69 @@ class ProjectGraph:
     # ------------------------------------------------------------------
     # SVD implícita (sin construir R)
     # ------------------------------------------------------------------
+
+    def edges_roy(self) -> list:
+        """Arcos del grafo de Roy reducido con nodos explícitos: ``("start", a)`` para cada actividad sin predecesoras,
+        ``(a, b)`` para cada precedencia inmediata y ``(a, "finish")`` para cada actividad sin sucesoras. Son las claves
+        admisibles de ``lags`` en ``tau``/``tau_sensitivity``/``lag_sensitivity``."""
+        dag = self.roy_dag()                  # Roy reducido transitivamente: precedencias inmediatas
+        acts = list(dag.acts)
+        if START in acts or FINISH in acts:
+            raise ValueError(f"hay una actividad llamada '{START}' o '{FINISH}': no se pueden usar como nodos explícitos")
+        orden = sorted(range(len(acts)), key=acts.__getitem__)
+        return ([(START, acts[i]) for i in orden if dag.src[i] > 0]
+                + [(acts[p], acts[i]) for i in orden for p in sorted(dag.pred[i], key=acts.__getitem__)]
+                + [(acts[i], FINISH) for i in orden if dag.snk[i] > 0])
+
+    def _analisis_lags(self, durations: dict, lags: dict):
+        """(τ, sensibilidad por actividad, sensibilidad por arco) con desfases ℓ sobre los arcos de ``edges_roy``.
+        Rust (DP, sin enumerar rutas) si hay muchas rutas o PMULE_RS=force; si no, enumerando las cadenas de R′."""
+        validos = self.edges_roy()
+        malos = [k for k in lags if k not in set(validos)]
+        if malos:
+            raise ValueError(f"desfases sobre arcos que no son del grafo de Roy reducido: {malos[:5]}. "
+                             "Los arcos válidos están en ProjectGraph.edges_roy().")
+        P = self._rs_project()
+        if P is not None:
+            nombres = P.names()
+            ix = {a: i for i, a in enumerate(nombres)}
+            tt = np.array([durations.get(a, 0.0) for a in nombres], dtype=float)
+            av = np.zeros(len(nombres)); de = np.zeros(len(nombres))
+            for (u, v), l in lags.items():
+                if u == START: av[ix[v]] = l
+                elif v == FINISH: de[ix[u]] = l
+            arcos = P.arcs()
+            ar = np.array([lags.get(e, 0.0) for e in arcos], dtype=float)
+            r = P.cpm_lags(tt, av, de, ar)
+            fuentes, sumideros = P.sources(), P.sinks()
+            aristas = ([(START, a) for a in fuentes] + list(arcos) + [(a, FINISH) for a in sumideros])
+            vals = (list(r["avail_sensitivity"][[ix[a] for a in fuentes]]) + list(r["arc_sensitivity"])
+                    + list(r["deliver_sensitivity"][[ix[a] for a in sumideros]]))
+            tau, nodo = float(r["tau"]), pd.Series(r["node_sensitivity"], index=nombres)
+            arco = pd.Series(vals, index=pd.MultiIndex.from_tuples(aristas, names=["de", "a"]))
+            return tau, nodo, arco
+        rutas = list(self.paths(dummies=False).values())
+        tt = lambda a: float(durations.get(a, 0.0))
+        largos = []
+        for r_ in rutas:
+            ar_ = [(START, r_[0])] + list(zip(r_, r_[1:])) + [(r_[-1], FINISH)]
+            largos.append(sum(tt(a) for a in r_) + sum(float(lags.get(e, 0.0)) for e in ar_))
+        tau = max(largos)
+        crit = [r_ for r_, l in zip(rutas, largos) if l >= tau - 1e-9 * max(abs(tau), 1.0)]
+        acts = sorted({a for r_ in rutas for a in r_})
+        nodo = pd.Series({a: sum(a in r_ for r_ in crit) / len(crit) for a in acts})
+        cont = {e: 0 for e in validos}
+        for r_ in crit:
+            for e in [(START, r_[0])] + list(zip(r_, r_[1:])) + [(r_[-1], FINISH)]:
+                cont[e] += 1
+        arco = pd.Series({e: c / len(crit) for e, c in cont.items()})
+        arco.index = pd.MultiIndex.from_tuples(list(cont), names=["de", "a"])
+        return float(tau), nodo, arco
+
+    def lag_sensitivity(self, durations: dict, lags: dict = None) -> "pd.Series":
+        """∂τ/∂ℓ por arco del grafo de Roy con ``start``/``finish`` explícitos (ver ``edges_roy``): fracción de rutas
+        críticas que pasan por el arco, con τ = ‖R′·t + R_prec·ℓ‖∞. Series con MultiIndex (de, a), orden descendente."""
+        return self._analisis_lags(durations, lags or {})[2].sort_values(ascending=False, kind="stable")
 
     def roy_dag(self) -> "RoyDAG":
         """Grafo de Roy reducido transitivamente (solo actividades reales) como ``RoyDAG``."""
