@@ -127,3 +127,31 @@ class TestMotorRust(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(SIN_RUST or not hasattr(pmule._rs, "simplify_ops"), "pmule_rs.simplify_ops no esta instalado")
+class TestSimplificacionRust(unittest.TestCase):
+    """`_simplify_local` con las decisiones en Rust da EXACTAMENTE el mismo grafo (nudos, arcos, nombres y orden)."""
+
+    @staticmethod
+    def _crear(tabla, modo):
+        with con(modo):
+            return PredecessorTable.from_dict_of_sets({k: set(v) for k, v in tabla.items()}, simplify=True).create_project()
+
+    def _iguales(self, tabla):
+        a, b = self._crear(tabla, "0"), self._crear(tabla, "force")
+        ga, gb = a.pert_graph, b.pert_graph
+        self.assertEqual(list(ga.nodes), list(gb.nodes))
+        self.assertEqual(list(ga.edges(data="activity")), list(gb.edges(data="activity")))
+
+    def test_aleatorios(self):
+        for seed in range(150):
+            n = 5 + seed % 40
+            with self.subTest(seed=seed):
+                self._iguales(tabla_aleatoria(n, seed, ventana=3 + seed % 6, grado=1 + seed % 4))
+
+    def test_rombos(self):
+        self._iguales(escalera_de_rombos(12))
+
+    def test_grande(self):
+        self._iguales(tabla_aleatoria(400, 5, ventana=10, grado=4))

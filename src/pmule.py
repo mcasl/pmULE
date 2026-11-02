@@ -21,6 +21,7 @@ except ImportError:
 
 _UMBRAL_RUTAS = 2000          # con menos rutas la matriz R es barata: se conserva el cálculo clásico (mismos resultados que siempre)
 _UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rápido
+_UMBRAL_ARCOS_SIMPLIFY = 300   # por debajo, la simplificación de ficticias en Python ya es rápida
 _RS_CACHE_PREDS: dict = {}
 
 
@@ -381,6 +382,23 @@ def _simplify_legacy(project: "ProjectGraph") -> "ProjectGraph":
     return project
 
 
+def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
+    """Igual que ``_simplify_local`` pero con las decisiones tomadas en Rust (``pmule_rs.simplify_ops``).
+    Rust devuelve las operaciones aceptadas, en el mismo orden; aquí se reproducen con las mismas llamadas de
+    networkx, así que el grafo resultante (nudos, arcos y su orden) es idéntico al de Python."""
+    G = project.pert_graph.copy()
+    nudos = list(G.nodes)
+    ix = {n: i for i, n in enumerate(nudos)}
+    arcos = [(ix[s], ix[t], d) for s, t, d in G.edges(data="activity")]
+    for tipo, u, v in _rs.simplify_ops(len(nudos), arcos):
+        u, v = nudos[u], nudos[v]
+        if tipo == 0:
+            nx.contracted_nodes(G, v, u, self_loops=False, copy=False)
+        else:
+            G.remove_edge(u, v)
+    return ProjectGraph(G)
+
+
 def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
     """Elimina o contrae ficticias redundantes con comprobaciones LOCALES.
 
@@ -451,6 +469,10 @@ def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
     que llega a un mínimo local y su resultado depende del orden (por eso se
     respeta el orden alfabético de la versión antigua).
     """
+    modo = _rs_modo()
+    if hasattr(_rs, "simplify_ops") and (modo == "force" or (modo == "auto" and project.pert_graph.number_of_edges() >= _UMBRAL_ARCOS_SIMPLIFY)):
+        return _simplify_local_rs(project)
+
     import heapq
 
     G = project.pert_graph.copy()

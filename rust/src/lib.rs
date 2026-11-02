@@ -4,7 +4,9 @@
 mod bitset;
 mod cpm;
 mod graph;
+mod lags;
 mod sgs;
+mod simplify;
 
 use numpy::{PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -36,6 +38,11 @@ impl Project {
     }
     fn check_len(&self, len: usize, what: &str) -> PyResult<()> {
         if len != self.dag.n { return Err(verr(format!("{} debe tener {} elementos (uno por actividad), tiene {}", what, self.dag.n, len))); }
+        Ok(())
+    }
+    fn check_sf(&self, start: &str, finish: &str) -> PyResult<()> {
+        if start == finish { return Err(verr("start y finish deben ser distintos")); }
+        if self.ix.contains_key(start) || self.ix.contains_key(finish) { return Err(verr("start/finish coincide con el nombre de una actividad: elige otros")); }
         Ok(())
     }
     fn names_of(&self, ids: &[u32]) -> Vec<String> { ids.iter().map(|&i| self.names[i as usize].clone()).collect() }
@@ -142,6 +149,68 @@ impl Project {
         let c = self.clo.as_ref().ok_or_else(|| verr("construido con reducir=False: no hay clausura"))?;
         let v: Vec<u64> = (0..self.dag.n).map(|i| c.count_row(i) as u64).collect();
         Ok(PyArray1::from_vec(py, self.from_topo(&v)))
+    }
+
+    // ------------------------------------------------------------------ nodos start/finish explicitos y desfases
+    /// Actividades sin predecesoras (las que cuelgan de `start`), en orden alfabetico.
+    fn sources(&self) -> Vec<String> {
+        let mut v: Vec<u32> = self.dag.sources().iter().map(|&i| self.dag.orig[i]).collect(); v.sort_unstable(); self.names_of(&v)
+    }
+    /// Actividades sin sucesoras (las que llegan a `finish`), en orden alfabetico.
+    fn sinks(&self) -> Vec<String> {
+        let mut v: Vec<u32> = self.dag.sinks().iter().map(|&i| self.dag.orig[i]).collect(); v.sort_unstable(); self.names_of(&v)
+    }
+    /// Nudos del grafo de Roy con inicio y fin explicitos: [start, actividades (alfabetico)..., finish].
+    #[pyo3(signature = (start="start", finish="finish"))]
+    fn nodes(&self, start: &str, finish: &str) -> PyResult<Vec<String>> {
+        self.check_sf(start, finish)?;
+        let mut v = vec![start.to_string()]; v.extend(self.names.iter().cloned()); v.push(finish.to_string()); Ok(v)
+    }
+    /// Precedencias del Roy reducido (sin start/finish) en el orden de los desfases `arc` de `cpm_lags`.
+    fn arcs(&self) -> Vec<(String, String)> {
+        let g = &self.dag; let mut v = Vec::with_capacity(g.n_edges());
+        for i in 0..g.n { for &p in g.preds(i) { v.push((self.names[g.orig[p as usize] as usize].clone(), self.names[g.orig[i] as usize].clone())); } }
+        v
+    }
+    /// Arcos del Roy con nodos explicitos: (start, fuente)..., precedencias (orden de `arcs`)..., (sumidero, finish)...
+    #[pyo3(signature = (start="start", finish="finish"))]
+    fn edges(&self, start: &str, finish: &str) -> PyResult<Vec<(String, String)>> {
+        self.check_sf(start, finish)?;
+        let mut v: Vec<(String, String)> = self.sources().into_iter().map(|a| (start.to_string(), a)).collect();
+        v.extend(self.arcs());
+        v.extend(self.sinks().into_iter().map(|a| (a, finish.to_string())));
+        Ok(v)
+    }
+    /// CPM con desfases. `avail[i]`: desfase del arco start->i (solo fuentes); `deliver[j]`: arco j->finish (solo sumideros);
+    /// `arc[k]`: desfase de la k-esima precedencia de `arcs()`. Todo opcional (ceros). tau = longitud del camino mas largo
+    /// start->finish = ||R'·t + R_prec·l||_inf; sensibilidades = fraccion de rutas criticas por nudo/arco (sin enumerar rutas).
+    #[pyo3(signature = (t, avail=None, deliver=None, arc=None))]
+    fn cpm_lags<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, f64>, avail: Option<PyReadonlyArray1<'py, f64>>,
+                     deliver: Option<PyReadonlyArray1<'py, f64>>, arc: Option<PyReadonlyArray1<'py, f64>>) -> PyResult<Bound<'py, PyDict>> {
+        let n = self.dag.n;
+        let ts = t.as_slice()?; self.check_len(ts.len(), "t")?;
+        let get = |x: &Option<PyReadonlyArray1<'py, f64>>, len: usize, what: &str| -> PyResult<Vec<f64>> {
+            match x { None => Ok(vec![0.0; len]), Some(a) => { let s = a.as_slice()?; if s.len() != len { return Err(verr(format!("{what}: longitud {} en vez de {len}", s.len()))); } Ok(s.to_vec()) } }
+        };
+        let av = self.to_topo(&get(&avail, n, "avail")?);
+        let de = self.to_topo(&get(&deliver, n, "deliver")?);
+        let ar = get(&arc, self.dag.n_edges(), "arc")?;
+        for i in 0..n {
+            if av[i] != 0.0 && !self.dag.preds(i).is_empty() { return Err(verr(format!("avail de '{}': solo las actividades sin predecesoras cuelgan de start", self.names[self.dag.orig[i] as usize]))); }
+            if de[i] != 0.0 && !self.dag.succs(i).is_empty() { return Err(verr(format!("deliver de '{}': solo las actividades sin sucesoras llegan a finish", self.names[self.dag.orig[i] as usize]))); }
+        }
+        let tt = self.to_topo(ts);
+        let r = py.detach(|| lags::cpm_lags(&self.dag, &tt, &av, &de, &ar));
+        let d = PyDict::new(py);
+        d.set_item("tau", r.tau)?;
+        d.set_item("n_routes", r.n_routes)?;
+        d.set_item("es", PyArray1::from_vec(py, self.from_topo(&r.es)))?;
+        d.set_item("ef", PyArray1::from_vec(py, self.from_topo(&r.ef)))?;
+        d.set_item("node_sensitivity", PyArray1::from_vec(py, self.from_topo(&r.node_sens)))?;
+        d.set_item("avail_sensitivity", PyArray1::from_vec(py, self.from_topo(&r.avail_sens)))?;
+        d.set_item("deliver_sensitivity", PyArray1::from_vec(py, self.from_topo(&r.deliver_sens)))?;
+        d.set_item("arc_sensitivity", PyArray1::from_vec(py, r.arc_sens))?;
+        Ok(d)
     }
 
     /// CPM de una instancia con duraciones reales: es, ef, ls, lf, total_float, free_float (arrays) y tau.
@@ -255,8 +324,15 @@ impl Project {
     }
 }
 
+/// Operaciones aceptadas por `_simplify_local`: [(0 contraer | 1 eliminar, u, v)] con nudos 0..nn.
+#[pyfunction]
+fn simplify_ops(py: Python<'_>, nn: usize, edges: Vec<(u32, u32, String)>) -> PyResult<Vec<(u8, u32, u32)>> {
+    py.detach(|| simplify::simplify_ops(nn, &edges)).map_err(verr)
+}
+
 #[pymodule]
 fn pmule_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Project>()?;
+    m.add_function(wrap_pyfunction!(simplify_ops, m)?)?;
     Ok(())
 }

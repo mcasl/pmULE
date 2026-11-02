@@ -20,6 +20,13 @@ Python sigue siendo la referencia (oráculo de los tests) y el respaldo cuando `
 - τ, sensibilidad ∂τ/∂tᵢ y camino crítico **sin enumerar rutas**: nº de rutas críticas por nodo = ca·cb sobre el subgrafo de arcos «ajustados».
 - Criticidad blanda: logsumexp por DP, columnas = valores de β, paralelo.
 - Planificación en paralelo con recursos (réplica de `_planificar_paralelo`) y versión por lotes para Monte Carlo con recursos.
+- **Nodos `start`/`finish` explícitos** (`Project.nodes()`, `edges()`, `sources()`, `sinks()`): el DAG interno de actividades no los almacena (cada uno sería una fila más
+  de bitsets y de contadores para nada), pero la vista pública sí los tiene, como en la teoría. Nombres configurables y error si chocan con una actividad.
+- **CPM con desfases** (`cpm_lags`, `lags.rs`): arcos start→i (disponibilidad), j→finish (plazo de entrega) y precedencias con desfase;
+  τ = ‖R′·t + R_prec·ℓ‖∞ por DP, y fracción de rutas críticas por nudo y por arco (∂τ/∂tᵢ y ∂τ/∂ℓ) sin enumerar rutas.
+- **Simplificación de ficticias** (`simplify.rs`, `simplify_ops`): el motor de decisiones de `_simplify_local` (conjuntos A(n) como bitsets,
+  contraer/eliminar en orden alfabético de ficticias). Devuelve la lista de operaciones aceptadas y Python las reproduce con las mismas llamadas
+  de networkx, de modo que el grafo final (nudos, arcos y su orden) es idéntico; se comprueba con grafos aleatorios.
 
 ## Fuera de alcance de esta fase
 Fondahl + `_simplify_local` (grafo de flechas con ficticias, necesario para dibujar PERT/Roy) y el resto de la capa de dibujo siguen en Python/NetworkX.
@@ -49,11 +56,13 @@ comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay ac
 - `_planificar_paralelo` (y con él `asignar_multi`, `monte_carlo_recursos`, `crashing_recursos`...): Rust con 150 o más actividades;
   mismas decisiones, mismo orden de los diccionarios, misma traza y misma carga.
 - Siguen en Python: `critical_path` (los nombres «Ruta_k» dependen de enumerar todas las rutas), criticidad blanda (ya es DP en numpy
-  y su orden de salida lo fija `RoyDAG`), construcción del grafo de flechas (Fondahl + `_simplify_local`).
+  y su orden de salida lo fija `RoyDAG`), Fondahl (`fondahl_construct`) y la construcción del `nx.DiGraph` (relabel y copias: ~0,3 s con 3 000 actividades).
+- `_simplify_local`: Rust con 300 o más arcos (`_UMBRAL_ARCOS_SIMPLIFY`) o en modo `force`. `create_project`, n = 3 000: 1,46 → 0,89 s; n = 5 000: 3,42 → 2,33 s
+  (`rust/tests/bench_crear.py`); lo que queda es Python/networkx (copias y relabel, Fondahl).
 - Tests: `src/test_rust_acelerador.py` (compara motores); `rust/tests/run_modos.sh` pasa la batería rápida con `PMULE_RS=0|auto|force`
   (980 pruebas + 370 subpruebas en cada modo; no incluye `tests_ejercicios`, los cuadernos).
 - Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito.
 
 ## Pendiente
-Fondahl + `_simplify_local` en Rust (mismo orden de nodos y de ficticias que NetworkX), crashing/Ackoff (corte mínimo), caché de R en
-`ProjectGraph`, wheel manylinux x86_64 para legio2 y CI, ejecutar `tests_ejercicios` (cuadernos) en los tres modos.
+Fondahl y construcción directa del grafo de flechas desde Rust (el resto del coste de `create_project`), exponer `cpm_lags` en `ProjectGraph.tau(..., lags=)`,
+crashing/Ackoff (corte mínimo), caché de R en `ProjectGraph`, wheel manylinux x86_64 para legio2 y CI.
