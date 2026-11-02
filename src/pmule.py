@@ -20,10 +20,10 @@ except ImportError:
     _rs = None
 
 _UMBRAL_RUTAS = 2000          # con menos rutas la matriz R es barata: se conserva el cálculo clásico (mismos resultados que siempre)
-_UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rápido
-_UMBRAL_ACTIVIDADES_FONDAHL = 300  # por debajo, Fondahl en Python ya es rápido
-_UMBRAL_ARCOS_SIMPLIFY = 300   # por debajo, la simplificación de ficticias en Python ya es rápida
-_UMBRAL_RUTAS_ACKOFF = 50      # por debajo, el producto cartesiano de Ackoff en Python ya es rápido
+_UMBRAL_ACTIVIDADES_SGS = 0   # umbrales de «Rust sólo si es grande»: medidos (rust/tests/bench_umbrales.py, Mac y legio2) y Rust gana
+_UMBRAL_ACTIVIDADES_FONDAHL = 0  # ya con 5 actividades (1,3-12x, y mismo resultado exacto), así que valen 0; se conservan por si
+_UMBRAL_ARCOS_SIMPLIFY = 0     # algún día hay que volver a ponerlos
+_UMBRAL_RUTAS_ACKOFF = 0
 _RS_CACHE_PREDS: dict = {}
 START, FINISH = "start", "finish"   # nodos explícitos del grafo de Roy en las claves de ``lags`` (ver ProjectGraph.tau)
 

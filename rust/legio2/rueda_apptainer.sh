@@ -21,7 +21,7 @@ vendor() {
   mkdir -p "$W/src"
   cp "$RUST/Cargo.toml" "$RUST/Cargo.lock" "$RUST/pyproject.toml" "$W/src/" 2>/dev/null || cp "$RUST/Cargo.toml" "$RUST/Cargo.lock" "$W/src/"
   cp -r "$RUST/src" "$W/src/src"
-  apptainer exec --bind "$W:/w" --pwd /w/src "$SIF" sh -c 'CARGO_HOME=/w/ch cargo vendor --locked /w/vendor >/dev/null'
+  apptainer exec --bind "$W:/w" --pwd /w/src "$SIF" sh -c 'RUSTUP_HOME=/root/.rustup CARGO_HOME=/w/ch cargo vendor --locked /w/vendor >/dev/null'
   tar -C "$W" -cf "$VEND" vendor
   sha256sum "$RUST/Cargo.lock" | cut -d' ' -f1 > "$VEND.lock"
   rm -rf "$W"
@@ -43,7 +43,7 @@ directory = "/w/vendor"
 EOF
   mkdir -p "$W/out" "$RUST/dist"
   apptainer exec --bind "$W:/w" --pwd /w/src "$SIF" sh -c \
-    "CARGO_HOME=/w/ch CARGO_TARGET_DIR=/w/target maturin build --release --offline --locked --interpreter $PY -o /w/out 2>&1 | tail -6"
+    "RUSTUP_HOME=/root/.rustup CARGO_HOME=/w/ch CARGO_TARGET_DIR=/w/target maturin build --release --offline --locked --interpreter $PY -o /w/out 2>&1 | tail -6"
   rm -f "$RUST"/dist/*.whl
   cp "$W"/out/*.whl "$RUST/dist/"
   ls -l "$RUST/dist"

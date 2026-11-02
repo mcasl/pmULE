@@ -55,19 +55,21 @@ planificación con recursos (una instancia y lote). Benchmark: `tests/bench_core
 comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay activo.
 - `ProjectGraph.tau`, `tau_sensitivity`, `monte_carlo`: en modo auto usan Rust sólo con más de 2 000 rutas (`_UMBRAL_RUTAS`), donde la
   matriz R es costosa; con pocas rutas se conserva el cálculo clásico (resultados idénticos a las versiones anteriores).
-- `_planificar_paralelo` (y con él `asignar_multi`, `monte_carlo_recursos`, `crashing_recursos`...): Rust con 150 o más actividades;
+- `_planificar_paralelo` (y con él `asignar_multi`, `monte_carlo_recursos`, `crashing_recursos`...): Rust siempre (umbral 0);
   mismas decisiones, mismo orden de los diccionarios, misma traza y misma carga.
 - Siguen en Python: `critical_path` (los nombres «Ruta_k» dependen de enumerar todas las rutas), criticidad blanda (ya es DP en numpy
   y su orden de salida lo fija `RoyDAG`), el relabel y la creación del `nx.DiGraph` (~0,2 s con 3 000 actividades).
-- Construcción del grafo de flechas: `fondahl_construct` (Rust con ≥ 300 actividades, `_UMBRAL_ACTIVIDADES_FONDAHL`) y `_simplify_local` (Rust con ≥ 300 arcos). Las dos
+- Construcción del grafo de flechas: `fondahl_construct` (Rust siempre, `_UMBRAL_ACTIVIDADES_FONDAHL = 0`) y `_simplify_local` (Rust siempre, `_UMBRAL_ARCOS_SIMPLIFY = 0`). Las dos
   dan exactamente lo mismo que Python (listas de arcos y grafo final idénticos; tests con 200 y 150 casos aleatorios). Además `create_project_fondahl` ya no copia
   tres veces el `nx.DiGraph` (`ProjectGraph._adopta`), y Python ordena las predecesoras por nombre al emitir ficticias (antes dependía del orden de un `frozenset`).
   `create_project` (`rust/tests/bench_crear.py`), n = 3 000: 1,46 s → 0,65 s (sólo Python) → 0,25 s (Rust); n = 5 000: 3,42 → 1,43 → 0,47 s.
 - `ProjectGraph.ackoff`: `pmule_rs.ackoff` (`rust/src/ackoff.rs`) calcula todos los cortes del procedimiento (rutas críticas por paso y corte de menor
   coste). Es una búsqueda ramificada con cota que devuelve exactamente el corte que `min` sobre `product(*filas)` (el primero en el orden del
-  producto entre los de igual coste, `inf` incluido). Sólo con duraciones, periodos y costes enteros (si no, Python) y, en modo auto, con 50 o más
-  rutas (`_UMBRAL_RUTAS_ACKOFF`). Python conserva la tabla con estilo y los `report`. `rust/tests/bench_ackoff.py`: 264 rutas, 10 pasos,
+  producto entre los de igual coste, `inf` incluido). Sólo con duraciones, periodos y costes enteros (si no, Python); umbral 0 (`_UMBRAL_RUTAS_ACKOFF`). Python conserva la tabla con estilo y los `report`. `rust/tests/bench_ackoff.py`: 264 rutas, 10 pasos,
   3,07 → 0,43 s (lo que queda es pandas).
+- **Umbrales (3-nov).** `rust/tests/bench_umbrales.py` mide el cruce Python/Rust en frío (caché de `Project` vacía). Mac y legio2 coinciden: Rust gana ya con
+  el tamaño más pequeño probado (planificador 1,6-12×, Fondahl 1,4-1,7×, simplificación 1,2-1,9×, Ackoff 2,4-7,9×), así que los cuatro umbrales valen 0 (se
+  conservan las constantes). Siguen con umbral `_UMBRAL_RUTAS = 2 000` `tau`, `tau_sensitivity` y `monte_carlo`: con duraciones reales difieren en el último dígito del cálculo por R.
 - Tests: `src/test_rust_acelerador.py` (compara motores); `rust/tests/run_modos.sh` pasa la batería rápida con `PMULE_RS=0|auto|force`
   (980 pruebas + 370 subpruebas en cada modo; no incluye `tests_ejercicios`, los cuadernos).
 - Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito.

@@ -237,7 +237,10 @@ class TestAckoffRust(unittest.TestCase):
         with con("force"):
             self.assertIsNone(pg._ackoff_rs(pg.path_matrix(dummies=False), d, d - dmin, coste, pg.actual_activities, 5))
 
-    def test_auto_usa_python_con_pocas_rutas(self):
+    def test_auto_usa_rust_tambien_con_pocas_rutas(self):
+        """Umbral 0 (medido: Rust gana ya con 4 rutas): en modo auto se usa Rust siempre que los datos sean enteros."""
         pg, d, dmin, coste = self.datos(4, 8)
         with con("auto"):
+            self.assertIsNotNone(pg._ackoff_rs(pg.path_matrix(dummies=False), d, d - dmin, coste, pg.actual_activities, 5))
+        with con("0"):
             self.assertIsNone(pg._ackoff_rs(pg.path_matrix(dummies=False), d, d - dmin, coste, pg.actual_activities, 5))
