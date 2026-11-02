@@ -1,0 +1,89 @@
+//! Planificador en paralelo (sin interrupciones) con varios recursos: replica exacta de pmule._planificar_paralelo.
+//! Prioridad: menor LS (CPM sin recursos), menor duracion, nombre. Todo en indices TOPOLOGICOS.
+use crate::cpm::{cpm, SendPtr};
+use crate::graph::Dag;
+use rayon::prelude::*;
+
+pub struct Sgs {
+    pub start: Vec<i64>,
+    pub fin: Vec<i64>,
+    /// (periodo 1-based, actividad, empieza?, mascara de recursos que bloquean)
+    pub trace: Vec<(i64, u32, bool, u64)>,
+}
+
+/// `dem`: n x K (fila = actividad); `limit`: K x width (width >= horizonte + max duracion + 1).
+pub fn sgs_parallel(g: &Dag, dur: &[i64], dem: &[f64], k: usize, limit: &[f64], width: usize, horizon: i64,
+                    rank: &[u32], ls: Option<&[i64]>, want_trace: bool) -> Result<Sgs, String> {
+    let n = g.n;
+    let ls_own;
+    let ls = match ls { Some(l) => l, None => { ls_own = cpm::<i64>(g, dur).ls; &ls_own } };
+    let mut prior: Vec<u32> = (0..n as u32).collect();
+    prior.sort_by(|&a, &b| {
+        let (a, b) = (a as usize, b as usize);
+        (ls[a], dur[a], rank[a]).cmp(&(ls[b], dur[b], rank[b]))
+    });
+    let mut carga = vec![0f64; k * width];
+    let mut start = vec![0i64; n]; let mut fin = vec![i64::MAX; n];
+    let mut cnt: Vec<usize> = (0..n).map(|i| g.preds(i).len()).collect();
+    let mut ready = vec![0i64; n];
+    let mut pending = prior;
+    let mut done = vec![false; n];
+    let mut trace = Vec::new();
+    let mut t: i64 = 0;
+    while !pending.is_empty() {
+        if t > horizon { return Err("Error: el proyecto no es factible con los límites de recursos indicados".into()); }
+        let elig: Vec<u32> = pending.iter().copied().filter(|&a| cnt[a as usize] == 0 && ready[a as usize] <= t).collect();
+        for a in elig {
+            let au = a as usize; let d = dur[au];
+            let (s, e) = (t as usize, ((t + d) as usize).min(width));
+            let mut sched = false;
+            if d == 0 { start[au] = t; fin[au] = t; sched = true; }
+            else {
+                let mut mask = 0u64;
+                for r in 0..k {
+                    let dm = dem[au * k + r];
+                    let row = &limit[r * width..(r + 1) * width]; let cr = &carga[r * width..(r + 1) * width];
+                    if (s..e).any(|c| cr[c] + dm > row[c] + 1e-9) { mask |= 1u64 << r; }
+                }
+                if mask == 0 {
+                    for r in 0..k { let dm = dem[au * k + r]; for c in s..e { carga[r * width + c] += dm; } }
+                    start[au] = t; fin[au] = t + d; sched = true;
+                    if want_trace { trace.push((t + 1, a, true, 0)); }
+                } else if want_trace { trace.push((t + 1, a, false, mask)); }
+            }
+            if sched {
+                done[au] = true;
+                for &sc in g.succs(au) {
+                    let sc = sc as usize; cnt[sc] -= 1;
+                    if fin[au] > ready[sc] { ready[sc] = fin[au]; }
+                }
+            }
+        }
+        pending.retain(|&a| !done[a as usize]);
+        t += 1;
+    }
+    Ok(Sgs { start, fin, trace })
+}
+
+/// Lote de replicas (D: n x m i64 con filas en indices ORIGINALES). Devuelve (duracion con recursos por replica,
+/// inicios n x m en indices originales). Error si alguna replica es infactible.
+pub fn sgs_batch(g: &Dag, d: &[i64], m: usize, dem: &[f64], k: usize, limit: &[f64], width: usize, horizon: i64,
+                 rank: &[u32]) -> Result<(Vec<i64>, Vec<i64>), String> {
+    let n = g.n;
+    let mut tmk = vec![0i64; m]; let mut starts = vec![0i64; n * m];
+    let (tp, sp) = (SendPtr(tmk.as_mut_ptr()), SendPtr(starts.as_mut_ptr()));
+    let err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    (0..m).into_par_iter().for_each(|r| {
+        let (tp, sp) = (tp, sp);
+        let dur: Vec<i64> = (0..n).map(|i| d[g.orig[i] as usize * m + r]).collect();
+        match sgs_parallel(g, &dur, dem, k, limit, width, horizon, rank, None, false) {
+            Ok(s) => {
+                let mx = s.fin.iter().copied().max().unwrap_or(0);
+                unsafe { *tp.0.add(r) = mx; for i in 0..n { *sp.0.add(g.orig[i] as usize * m + r) = s.start[i]; } }
+            }
+            Err(e) => { *err.lock().unwrap() = Some(e); }
+        }
+    });
+    if let Some(e) = err.into_inner().unwrap() { return Err(e); }
+    Ok((tmk, starts))
+}

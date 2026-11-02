@@ -1,133 +1,259 @@
-//! Prototipo: `critical_mask` de RoyDAG (EF, LS y mascara de actividades criticas por bloques de replicas).
-//! Mismas operaciones en coma flotante y en el mismo orden que pmule.RoyDAG.critical_mask -> resultado identico bit a bit.
+//! pmule_rs: nucleo numerico de pmULE en Rust. Ver DISENO.md.
+//! Convencion: los arrays que entran y salen estan en el orden ALFABETICO de nombres (`Project.names()`);
+//! internamente todo va en indices topologicos y se permuta en la frontera.
+mod bitset;
+mod cpm;
+mod graph;
+mod sgs;
+
 use numpy::{PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use rayon::prelude::*;
+use pyo3::types::PyDict;
+use std::collections::HashMap;
 
-#[derive(Clone, Copy)]
-struct SendPtr<T>(*mut T);
-unsafe impl<T> Send for SendPtr<T> {}
-unsafe impl<T> Sync for SendPtr<T> {}
+use bitset::BitMat;
+use cpm::Num;
+use graph::Dag;
 
-fn core(n: usize, m: usize, indptr: &[i64], indices: &[i64], t: &[f64], block: usize) -> (Vec<bool>, Vec<f64>) {
-    // sucesoras en CSR
-    let mut outdeg = vec![0usize; n];
-    for &p in indices { outdeg[p as usize] += 1; }
-    let mut sptr = vec![0usize; n + 1];
-    for i in 0..n { sptr[i + 1] = sptr[i] + outdeg[i]; }
-    let mut fill = sptr.clone();
-    let mut sidx = vec![0usize; indices.len()];
-    for i in 0..n {
-        for k in indptr[i] as usize..indptr[i + 1] as usize {
-            let p = indices[k] as usize;
-            sidx[fill[p]] = i;
-            fill[p] += 1;
-        }
-    }
-    let sinks: Vec<usize> = (0..n).filter(|&i| outdeg[i] == 0).collect();
+fn verr<T: std::fmt::Display>(e: T) -> PyErr { PyValueError::new_err(e.to_string()) }
 
-    let mut mask = vec![false; n * m];
-    let mut tau = vec![0f64; m];
-    let mp = SendPtr(mask.as_mut_ptr());
-    let tp = SendPtr(tau.as_mut_ptr());
-    let nblocks = (m + block - 1) / block;
-
-    (0..nblocks).into_par_iter().for_each_init(
-        || (Vec::<f64>::new(), Vec::<f64>::new()),
-        |(ef, ls), bi| {
-            let (mp, tp) = (mp, tp);
-            let a = bi * block;
-            let b = (a + block).min(m);
-            let w = b - a;
-            ef.resize(n * w, 0.0);
-            ls.resize(n * w, 0.0);
-            // hacia delante: EF[i] = max_pred EF[p] + T[i]
-            for i in 0..n {
-                let ti = &t[i * m + a..i * m + b];
-                let (before, rest) = ef.split_at_mut(i * w);
-                let cur = &mut rest[..w];
-                let ps = &indices[indptr[i] as usize..indptr[i + 1] as usize];
-                if ps.is_empty() {
-                    cur.copy_from_slice(ti);
-                } else {
-                    let p0 = ps[0] as usize;
-                    cur.copy_from_slice(&before[p0 * w..p0 * w + w]);
-                    for &q in &ps[1..] {
-                        let q = q as usize;
-                        let src = &before[q * w..q * w + w];
-                        for j in 0..w { cur[j] = if src[j] > cur[j] { src[j] } else { cur[j] }; }
-                    }
-                    for j in 0..w { cur[j] += ti[j]; }
-                }
-            }
-            let mut tb = vec![f64::NEG_INFINITY; w];
-            for &s in &sinks {
-                let row = &ef[s * w..s * w + w];
-                for j in 0..w { if row[j] > tb[j] { tb[j] = row[j]; } }
-            }
-            // hacia atras: LS[i] = min_succ LS[s] - T[i] (sumideros: tau - T[i])
-            for i in (0..n).rev() {
-                let ti = &t[i * m + a..i * m + b];
-                let (head, tail) = ls.split_at_mut((i + 1) * w);
-                let cur = &mut head[i * w..];
-                let ss = &sidx[sptr[i]..sptr[i + 1]];
-                if ss.is_empty() {
-                    for j in 0..w { cur[j] = tb[j] - ti[j]; }
-                } else {
-                    let s0 = ss[0] - i - 1;
-                    cur.copy_from_slice(&tail[s0 * w..s0 * w + w]);
-                    for &s in &ss[1..] {
-                        let o = (s - i - 1) * w;
-                        let src = &tail[o..o + w];
-                        for j in 0..w { cur[j] = if src[j] < cur[j] { src[j] } else { cur[j] }; }
-                    }
-                    for j in 0..w { cur[j] -= ti[j]; }
-                }
-            }
-            // holgura = (LS + T) - EF ~ 0
-            let tol: Vec<f64> = tb.iter().map(|&x| 1e-9 * if x > 1.0 { x } else { 1.0 }).collect();
-            for i in 0..n {
-                let ti = &t[i * m + a..i * m + b];
-                let l = &ls[i * w..i * w + w];
-                let e = &ef[i * w..i * w + w];
-                for j in 0..w {
-                    let slack = (l[j] + ti[j]) - e[j];
-                    unsafe { *mp.0.add(i * m + a + j) = slack < tol[j]; }
-                }
-            }
-            for j in 0..w { unsafe { *tp.0.add(a + j) = tb[j]; } }
-        },
-    );
-    (mask, tau)
+#[pyclass]
+struct Project {
+    names: Vec<String>,
+    ix: HashMap<String, u32>,
+    dag: Dag,
+    pos: Vec<u32>,
+    clo: Option<BitMat>,
 }
 
-/// critical_mask(pred_indptr, pred_indices, T, block=64) -> (mask (n, m) bool, tau (m,))
-/// pred_* : CSR de predecesoras en orden topologico (cada predecesora de i tiene indice < i). T (n, m) float64 C-contiguo.
-#[pyfunction]
-#[pyo3(signature = (pred_indptr, pred_indices, t, block=64))]
-fn critical_mask<'py>(
-    py: Python<'py>,
-    pred_indptr: PyReadonlyArray1<'py, i64>,
-    pred_indices: PyReadonlyArray1<'py, i64>,
-    t: PyReadonlyArray2<'py, f64>,
-    block: usize,
-) -> PyResult<(Bound<'py, PyArray2<bool>>, Bound<'py, PyArray1<f64>>)> {
-    let shape = t.shape();
-    let (n, m) = (shape[0], shape[1]);
-    let ip = pred_indptr.as_slice()?;
-    let ix = pred_indices.as_slice()?;
-    let ts = t.as_slice()?;
-    if ip.len() != n + 1 {
-        return Err(pyo3::exceptions::PyValueError::new_err("pred_indptr debe tener n+1 elementos"));
+impl Project {
+    fn to_topo<T: Copy>(&self, v: &[T]) -> Vec<T> { (0..self.dag.n).map(|i| v[self.dag.orig[i] as usize]).collect() }
+    fn from_topo<T: Copy + Default>(&self, v: &[T]) -> Vec<T> {
+        let mut out = vec![T::default(); self.dag.n];
+        for i in 0..self.dag.n { out[self.dag.orig[i] as usize] = v[i]; }
+        out
     }
-    let block = block.max(1);
-    let (mask, tau) = py.detach(|| core(n, m, ip, ix, ts, block));
-    let mask = PyArray1::from_vec(py, mask).reshape([n, m])?;
-    Ok((mask, PyArray1::from_vec(py, tau)))
+    fn check_len(&self, len: usize, what: &str) -> PyResult<()> {
+        if len != self.dag.n { return Err(verr(format!("{} debe tener {} elementos (uno por actividad), tiene {}", what, self.dag.n, len))); }
+        Ok(())
+    }
+    fn names_of(&self, ids: &[u32]) -> Vec<String> { ids.iter().map(|&i| self.names[i as usize].clone()).collect() }
+    fn cpm_dict<'py, T: Num + numpy::Element + Default + IntoPyObject<'py>>(&self, py: Python<'py>, t: &[T]) -> PyResult<Bound<'py, PyDict>> {
+        self.check_len(t.len(), "t")?;
+        let r = cpm::cpm::<T>(&self.dag, &self.to_topo(t));
+        let d = PyDict::new(py);
+        for (k, v) in [("es", &r.es), ("ef", &r.ef), ("ls", &r.ls), ("lf", &r.lf), ("total_float", &r.tf), ("free_float", &r.ff)] {
+            d.set_item(k, PyArray1::from_vec(py, self.from_topo(v)))?;
+        }
+        d.set_item("tau", r.tau)?;
+        Ok(d)
+    }
+    fn critical_routes_generic<T: Num + Default>(&self, t: &[T], limit: usize) -> PyResult<(Vec<u64>, Vec<u32>)> {
+        self.check_len(t.len(), "t")?;
+        let tt = self.to_topo(t);
+        let r = cpm::cpm::<T>(&self.dag, &tt);
+        let crit: Vec<bool> = (0..self.dag.n).map(|i| T::is_zero_slack(r.tf[i], r.tau)).collect();
+        let g = &self.dag;
+        cpm::enumerate_routes(g, &g.orig, limit, &|i| crit[i], &|u, v| T::is_zero_slack(r.es[v] - r.ef[u], r.tau)).map_err(verr)
+    }
+}
+
+#[pymethods]
+impl Project {
+    /// Project(tabla, reducir=True): tabla {actividad: iterable de predecesoras}. Las predecesoras que no son claves se
+    /// anaden como actividades sin predecesoras. `reducir` calcula la reduccion transitiva (predecesoras inmediatas).
+    #[new]
+    #[pyo3(signature = (table, reducir=true))]
+    fn new(table: &Bound<'_, PyDict>, reducir: bool) -> PyResult<Self> {
+        let mut raw: Vec<(String, Vec<String>)> = Vec::new();
+        for (k, v) in table.iter() {
+            let key: String = k.extract()?;
+            let mut ps = Vec::new();
+            for x in v.try_iter()? { ps.push(x?.extract::<String>()?); }
+            raw.push((key, ps));
+        }
+        let mut names: Vec<String> = raw.iter().flat_map(|(k, ps)| std::iter::once(k.clone()).chain(ps.iter().cloned())).collect();
+        names.sort(); names.dedup();
+        let ix: HashMap<String, u32> = names.iter().enumerate().map(|(i, s)| (s.clone(), i as u32)).collect();
+        let n = names.len();
+        let mut preds: Vec<Vec<u32>> = vec![Vec::new(); n];
+        for (k, ps) in &raw {
+            let i = ix[k] as usize;
+            for p in ps { preds[i].push(ix[p]); }
+        }
+        for p in preds.iter_mut() { p.sort_unstable(); p.dedup(); }
+        for (i, p) in preds.iter().enumerate() {
+            if p.contains(&(i as u32)) { return Err(verr(format!("La tabla de precedencias contiene un ciclo: {} → {}. Revisa las prelaciones: ninguna actividad puede preceder(se) a sí misma.", names[i], names[i]))); }
+        }
+        let order = graph::topo_order(&preds).map_err(|c| {
+            let mut s: Vec<String> = c.iter().map(|&i| names[i as usize].clone()).collect();
+            s.push(s[0].clone());
+            verr(format!("La tabla de precedencias contiene un ciclo: {}. Revisa las prelaciones: ninguna actividad puede preceder(se) a sí misma.", s.join(" → ")))
+        })?;
+        let mut pos = vec![0u32; n];
+        for (t, &o) in order.iter().enumerate() { pos[o as usize] = t as u32; }
+        let mut ptopo: Vec<Vec<u32>> = order.iter().map(|&o| { let mut v: Vec<u32> = preds[o as usize].iter().map(|&p| pos[p as usize]).collect(); v.sort_unstable(); v }).collect();
+        let mut dag = Dag::new(&ptopo, order.clone()).map_err(verr)?;
+        let mut clo = None;
+        if reducir {
+            if BitMat::bytes(n) > 8usize << 30 { return Err(verr("n demasiado grande para la clausura transitiva en memoria (usa reducir=False)")); }
+            let c = bitset::closure(&dag);
+            ptopo = bitset::reduce(&dag, &c);
+            dag = Dag::new(&ptopo, order).map_err(verr)?;
+            clo = Some(c);
+        }
+        Ok(Project { names, ix, dag, pos, clo })
+    }
+
+    #[getter] fn n(&self) -> usize { self.dag.n }
+    #[getter] fn n_edges(&self) -> usize { self.dag.n_edges() }
+    fn names(&self) -> Vec<String> { self.names.clone() }
+    fn index(&self, name: &str) -> PyResult<u32> { self.ix.get(name).copied().ok_or_else(|| verr(format!("actividad desconocida: {}", name))) }
+
+    /// Predecesoras inmediatas (reduccion transitiva): {actividad: [predecesoras ordenadas]}.
+    fn immediate<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        for o in 0..self.dag.n {
+            let i = self.pos[o] as usize;
+            let mut v: Vec<u32> = self.dag.preds(i).iter().map(|&p| self.dag.orig[p as usize]).collect();
+            v.sort_unstable();
+            d.set_item(&self.names[o], self.names_of(&v))?;
+        }
+        Ok(d)
+    }
+    /// Predecesoras distantes (todos los ancestros) de una actividad, ordenadas por nombre.
+    fn distant(&self, name: &str) -> PyResult<Vec<String>> {
+        let c = self.clo.as_ref().ok_or_else(|| verr("construido con reducir=False: no hay clausura"))?;
+        let i = self.pos[self.index(name)? as usize] as usize;
+        let mut v: Vec<u32> = BitMat::ones(c.row(i)).iter().map(|&p| self.dag.orig[p as usize]).collect();
+        v.sort_unstable();
+        Ok(self.names_of(&v))
+    }
+    /// Matriz booleana (n x n) en orden alfabetico: [i, j] = la actividad j es predecesora (distante) de i.
+    fn distant_matrix<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<bool>>> {
+        let c = self.clo.as_ref().ok_or_else(|| verr("construido con reducir=False: no hay clausura"))?;
+        let n = self.dag.n; let mut out = vec![false; n * n];
+        for i in 0..n { let o = self.dag.orig[i] as usize; for p in BitMat::ones(c.row(i)) { out[o * n + self.dag.orig[p as usize] as usize] = true; } }
+        PyArray1::from_vec(py, out).reshape([n, n])
+    }
+    /// Numero de predecesoras distantes de cada actividad.
+    fn n_ancestors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<u64>>> {
+        let c = self.clo.as_ref().ok_or_else(|| verr("construido con reducir=False: no hay clausura"))?;
+        let v: Vec<u64> = (0..self.dag.n).map(|i| c.count_row(i) as u64).collect();
+        Ok(PyArray1::from_vec(py, self.from_topo(&v)))
+    }
+
+    /// CPM de una instancia con duraciones reales: es, ef, ls, lf, total_float, free_float (arrays) y tau.
+    fn cpm<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, f64>) -> PyResult<Bound<'py, PyDict>> { self.cpm_dict::<f64>(py, t.as_slice()?) }
+    /// Igual con duraciones enteras (exacto).
+    fn cpm_int<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, i64>) -> PyResult<Bound<'py, PyDict>> { self.cpm_dict::<i64>(py, t.as_slice()?) }
+
+    /// Sensibilidad d tau / d t_i de una instancia (fraccion de rutas criticas por actividad) y tau, sin enumerar rutas.
+    fn sensitivity<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, f64>) -> PyResult<(Bound<'py, PyArray1<f64>>, f64)> {
+        let ts = t.as_slice()?; self.check_len(ts.len(), "t")?;
+        let s = cpm::batch_sensitivity(&self.dag, ts, 1, 1);
+        Ok((PyArray1::from_vec(py, s.sens_sum), s.tau[0]))
+    }
+
+    /// tau de cada columna de T (n x m, C-contiguo, filas en orden alfabetico).
+    #[pyo3(signature = (t, block=64))]
+    fn batch_tau<'py>(&self, py: Python<'py>, t: PyReadonlyArray2<'py, f64>, block: usize) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let m = t.shape()[1]; self.check_len(t.shape()[0], "T (filas)")?; let ts = t.as_slice()?;
+        let tau = py.detach(|| cpm::batch_tau(&self.dag, ts, m, block.max(1)));
+        Ok(PyArray1::from_vec(py, tau))
+    }
+    /// (mascara de criticidad n x m, tau m) para cada columna de T.
+    #[pyo3(signature = (t, block=64))]
+    fn batch_critical_mask<'py>(&self, py: Python<'py>, t: PyReadonlyArray2<'py, f64>, block: usize)
+        -> PyResult<(Bound<'py, PyArray2<bool>>, Bound<'py, PyArray1<f64>>)> {
+        let (n, m) = (t.shape()[0], t.shape()[1]); self.check_len(n, "T (filas)")?; let ts = t.as_slice()?;
+        let (mask, tau) = py.detach(|| cpm::batch_critical_mask(&self.dag, ts, m, block.max(1)));
+        Ok((PyArray1::from_vec(py, mask).reshape([n, m])?, PyArray1::from_vec(py, tau)))
+    }
+    /// Monte Carlo sin rutas: dict(tau (m,), sensibilidad_media (n,), indice_de_criticidad (n,)) para las columnas de T.
+    #[pyo3(signature = (t, block=64))]
+    fn batch_sensitivity<'py>(&self, py: Python<'py>, t: PyReadonlyArray2<'py, f64>, block: usize) -> PyResult<Bound<'py, PyDict>> {
+        let (n, m) = (t.shape()[0], t.shape()[1]); self.check_len(n, "T (filas)")?; let ts = t.as_slice()?;
+        let s = py.detach(|| cpm::batch_sensitivity(&self.dag, ts, m, block.max(1)));
+        let d = PyDict::new(py);
+        let mf = m.max(1) as f64;
+        d.set_item("tau", PyArray1::from_vec(py, s.tau))?;
+        d.set_item("sensitivity_mean", PyArray1::from_vec(py, s.sens_sum.iter().map(|x| x / mf).collect()))?;
+        d.set_item("criticality_index", PyArray1::from_vec(py, s.crit_sum.iter().map(|x| x / mf).collect()))?;
+        Ok(d)
+    }
+    /// Criticidad blanda para un vector t y varios beta: (crit n x m, tau_beta m).
+    #[pyo3(signature = (t, betas, block=16))]
+    fn soft_criticality<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, f64>, betas: PyReadonlyArray1<'py, f64>, block: usize)
+        -> PyResult<(Bound<'py, PyArray2<f64>>, Bound<'py, PyArray1<f64>>)> {
+        let ts = t.as_slice()?; self.check_len(ts.len(), "t")?; let bs = betas.as_slice()?;
+        if bs.iter().any(|&b| b < 0.0) { return Err(verr("beta debe ser >= 0")); }
+        let m = bs.len();
+        let (c, tau) = py.detach(|| cpm::soft_criticality(&self.dag, ts, bs, block.max(1)));
+        Ok((PyArray1::from_vec(py, c).reshape([self.dag.n, m])?, PyArray1::from_vec(py, tau)))
+    }
+
+    /// (rutas desde el origen a cada actividad, rutas de cada actividad al final, numero total de rutas).
+    fn route_counts<'py>(&self, py: Python<'py>) -> (Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<f64>>, f64) {
+        let (a, b, t) = cpm::route_counts(&self.dag);
+        (PyArray1::from_vec(py, self.from_topo(&a)), PyArray1::from_vec(py, self.from_topo(&b)), t)
+    }
+    /// Todas las rutas origen->final en CSR (indptr, indices en orden alfabetico), ordenadas lexicograficamente por nombres.
+    #[pyo3(signature = (limit=5_000_000))]
+    fn routes<'py>(&self, py: Python<'py>, limit: usize) -> PyResult<(Bound<'py, PyArray1<u64>>, Bound<'py, PyArray1<u32>>)> {
+        let g = &self.dag;
+        let (p, i) = py.detach(|| cpm::enumerate_routes(g, &g.orig, limit, &|_| true, &|_, _| true)).map_err(verr)?;
+        Ok((PyArray1::from_vec(py, p), PyArray1::from_vec(py, i)))
+    }
+    /// Rutas criticas (CSR como `routes`), con duraciones reales / enteras.
+    #[pyo3(signature = (t, limit=5_000_000))]
+    fn critical_routes<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, f64>, limit: usize) -> PyResult<(Bound<'py, PyArray1<u64>>, Bound<'py, PyArray1<u32>>)> {
+        let (p, i) = self.critical_routes_generic::<f64>(t.as_slice()?, limit)?;
+        Ok((PyArray1::from_vec(py, p), PyArray1::from_vec(py, i)))
+    }
+    #[pyo3(signature = (t, limit=5_000_000))]
+    fn critical_routes_int<'py>(&self, py: Python<'py>, t: PyReadonlyArray1<'py, i64>, limit: usize) -> PyResult<(Bound<'py, PyArray1<u64>>, Bound<'py, PyArray1<u32>>)> {
+        let (p, i) = self.critical_routes_generic::<i64>(t.as_slice()?, limit)?;
+        Ok((PyArray1::from_vec(py, p), PyArray1::from_vec(py, i)))
+    }
+
+    /// Planificacion en paralelo con recursos (como pmule._planificar_paralelo).
+    /// dur (n,) int64; demand (n, K) f64; limit (K, W) f64; horizon. Devuelve dict(start, fin, trace) con
+    /// trace = [(periodo, indice_actividad, empieza, mascara_de_recursos_que_bloquean)].
+    #[pyo3(signature = (dur, demand, limit, horizon, trace=false))]
+    fn sgs_parallel<'py>(&self, py: Python<'py>, dur: PyReadonlyArray1<'py, i64>, demand: PyReadonlyArray2<'py, f64>, limit: PyReadonlyArray2<'py, f64>,
+                         horizon: i64, trace: bool) -> PyResult<Bound<'py, PyDict>> {
+        let n = self.dag.n; let ds = dur.as_slice()?; self.check_len(ds.len(), "dur")?;
+        let k = demand.shape()[1]; if demand.shape()[0] != n || limit.shape()[0] != k { return Err(verr("demand debe ser (n, K) y limit (K, W)")); }
+        if k > 64 { return Err(verr("maximo 64 recursos")); }
+        let w = limit.shape()[1];
+        let dem_topo: Vec<f64> = { let dm = demand.as_slice()?; (0..n).flat_map(|i| { let o = self.dag.orig[i] as usize; dm[o * k..o * k + k].to_vec() }).collect() };
+        let (dt, ls) = (self.to_topo(ds), limit.as_slice()?);
+        let r = py.detach(|| sgs::sgs_parallel(&self.dag, &dt, &dem_topo, k, ls, w, horizon, &self.dag.orig, None, trace)).map_err(verr)?;
+        let d = PyDict::new(py);
+        d.set_item("start", PyArray1::from_vec(py, self.from_topo(&r.start)))?;
+        d.set_item("fin", PyArray1::from_vec(py, self.from_topo(&r.fin)))?;
+        let tr: Vec<(i64, u32, bool, u64)> = r.trace.iter().map(|&(p, a, e, m)| (p, self.dag.orig[a as usize], e, m)).collect();
+        d.set_item("trace", tr)?;
+        Ok(d)
+    }
+    /// Lote de replicas con recursos: D (n, m) int64 -> (duracion con recursos (m,), inicios (n, m)).
+    fn sgs_batch<'py>(&self, py: Python<'py>, d: PyReadonlyArray2<'py, i64>, demand: PyReadonlyArray2<'py, f64>, limit: PyReadonlyArray2<'py, f64>, horizon: i64)
+        -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray2<i64>>)> {
+        let n = self.dag.n; let m = d.shape()[1]; self.check_len(d.shape()[0], "D (filas)")?;
+        let k = demand.shape()[1]; if demand.shape()[0] != n || limit.shape()[0] != k { return Err(verr("demand debe ser (n, K) y limit (K, W)")); }
+        if k > 64 { return Err(verr("maximo 64 recursos")); }
+        let w = limit.shape()[1];
+        let dem_topo: Vec<f64> = { let dm = demand.as_slice()?; (0..n).flat_map(|i| { let o = self.dag.orig[i] as usize; dm[o * k..o * k + k].to_vec() }).collect() };
+        let (ds, ls) = (d.as_slice()?, limit.as_slice()?);
+        let (t, s) = py.detach(|| sgs::sgs_batch(&self.dag, ds, m, &dem_topo, k, ls, w, horizon, &self.dag.orig)).map_err(verr)?;
+        Ok((PyArray1::from_vec(py, t), PyArray1::from_vec(py, s).reshape([n, m])?))
+    }
 }
 
 #[pymodule]
 fn pmule_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(critical_mask, m)?)?;
+    m.add_class::<Project>()?;
     Ok(())
 }
