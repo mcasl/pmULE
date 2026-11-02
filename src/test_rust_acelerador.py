@@ -183,3 +183,61 @@ class TestFondahlRust(unittest.TestCase):
         with con("force"):
             rs = pmule.fondahl_construct(inm)
         self.assertEqual(py, rs)
+
+
+@unittest.skipIf(SIN_RUST, "pmule_rs no esta instalado")
+class TestAckoffRust(unittest.TestCase):
+    """`ackoff` con Rust elige los mismos cortes que el producto cartesiano de Python (empates incluidos) y devuelve
+    la misma tabla, duraciones y periodos disponibles."""
+
+    @staticmethod
+    def datos(seed, n):
+        import pandas as pd
+        tabla = tabla_aleatoria(n, seed, ventana=2 + seed % 5, grado=1 + seed % 3)
+        pg = ProjectGraph.from_dict_of_sets(tabla, simplify=True)
+        rng = random.Random(seed)
+        acts = list(tabla)
+        d = pd.Series({a: rng.randint(1, 6) for a in acts}, dtype=float)
+        dmin = pd.Series({a: max(0, int(d[a]) - rng.randint(0, 3)) for a in acts}, dtype=float)
+        coste = pd.Series({a: (float("inf") if rng.random() < 0.1 else float(rng.randint(1, 4))) for a in acts})
+        return pg, d, dmin, coste
+
+    def comparar(self, seed, n, reduccion):
+        pg, d, dmin, coste = self.datos(seed, n)
+        with con("0"):
+            t0, b0, d0, p0 = pg.ackoff(d, dmin, coste, reduction=reduccion)
+        with con("force"):
+            t1, b1, d1, p1 = pg.ackoff(d, dmin, coste, reduction=reduccion)
+        self.assertEqual(b0, b1)
+        self.assertTrue(d0.equals(d1))
+        self.assertTrue(p0.equals(p1))
+        self.assertTrue(t0.data.equals(t1.data))
+
+    def test_aleatorios(self):
+        for seed in range(60):
+            with self.subTest(seed=seed):
+                self.comparar(seed, 6 + seed % 9, 1 + seed % 14)
+
+    def test_costes_iguales_muchos_empates(self):
+        import pandas as pd
+        for seed in range(15):
+            pg, d, dmin, _ = self.datos(100 + seed, 10)
+            coste = pd.Series(1.0, index=d.index)
+            with con("0"):
+                _, b0, d0, _ = pg.ackoff(d, dmin, coste, reduction=10)
+            with con("force"):
+                _, b1, d1, _ = pg.ackoff(d, dmin, coste, reduction=10)
+            self.assertEqual(b0, b1, seed)
+            self.assertTrue(d0.equals(d1), seed)
+
+    def test_datos_no_enteros_usan_python(self):
+        import pandas as pd
+        pg, d, dmin, coste = self.datos(3, 9)
+        d = d + 0.5
+        with con("force"):
+            self.assertIsNone(pg._ackoff_rs(pg.path_matrix(dummies=False), d, d - dmin, coste, pg.actual_activities, 5))
+
+    def test_auto_usa_python_con_pocas_rutas(self):
+        pg, d, dmin, coste = self.datos(4, 8)
+        with con("auto"):
+            self.assertIsNone(pg._ackoff_rs(pg.path_matrix(dummies=False), d, d - dmin, coste, pg.actual_activities, 5))

@@ -63,10 +63,16 @@ comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay ac
   dan exactamente lo mismo que Python (listas de arcos y grafo final idénticos; tests con 200 y 150 casos aleatorios). Además `create_project_fondahl` ya no copia
   tres veces el `nx.DiGraph` (`ProjectGraph._adopta`), y Python ordena las predecesoras por nombre al emitir ficticias (antes dependía del orden de un `frozenset`).
   `create_project` (`rust/tests/bench_crear.py`), n = 3 000: 1,46 s → 0,65 s (sólo Python) → 0,25 s (Rust); n = 5 000: 3,42 → 1,43 → 0,47 s.
+- `ProjectGraph.ackoff`: `pmule_rs.ackoff` (`rust/src/ackoff.rs`) calcula todos los cortes del procedimiento (rutas críticas por paso y corte de menor
+  coste). Es una búsqueda ramificada con cota que devuelve exactamente el corte que `min` sobre `product(*filas)` (el primero en el orden del
+  producto entre los de igual coste, `inf` incluido). Sólo con duraciones, periodos y costes enteros (si no, Python) y, en modo auto, con 50 o más
+  rutas (`_UMBRAL_RUTAS_ACKOFF`). Python conserva la tabla con estilo y los `report`. `rust/tests/bench_ackoff.py`: 264 rutas, 10 pasos,
+  3,07 → 0,43 s (lo que queda es pandas).
 - Tests: `src/test_rust_acelerador.py` (compara motores); `rust/tests/run_modos.sh` pasa la batería rápida con `PMULE_RS=0|auto|force`
   (980 pruebas + 370 subpruebas en cada modo; no incluye `tests_ejercicios`, los cuadernos).
 - Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito.
 
 ## Pendiente
 Construir el `nx.DiGraph` final sin pasar por networkx (relabel topológico), 
-crashing/Ackoff (corte mínimo), caché de R en `ProjectGraph`, wheel manylinux x86_64 para legio2 y CI.
+`crashing_recursos` (usa el planificador, ya en Rust) y `_ruta_crashing` (llama a `ackoff` con r = 1, 2, … y cada vez recomienza desde el paso 0),
+caché de R en `ProjectGraph`, CI (la rueda manylinux2014 ya se compila en legio2 con `rust/legio2/rueda_apptainer.sh`).

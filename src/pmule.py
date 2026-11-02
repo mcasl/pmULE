@@ -23,6 +23,7 @@ _UMBRAL_RUTAS = 2000          # con menos rutas la matriz R es barata: se conser
 _UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rápido
 _UMBRAL_ACTIVIDADES_FONDAHL = 300  # por debajo, Fondahl en Python ya es rápido
 _UMBRAL_ARCOS_SIMPLIFY = 300   # por debajo, la simplificación de ficticias en Python ya es rápida
+_UMBRAL_RUTAS_ACKOFF = 50      # por debajo, el producto cartesiano de Ackoff en Python ya es rápido
 _RS_CACHE_PREDS: dict = {}
 START, FINISH = "start", "finish"   # nodos explícitos del grafo de Roy en las claves de ``lags`` (ver ProjectGraph.tau)
 
@@ -3991,6 +3992,36 @@ class ProjectGraph:
                             )
         return std_deviation, varianza_caminos
 
+    def _ackoff_rs(self, path_matrix, durations, periods_available, costs, activity_names, reduction):
+        """Cortes de Ackoff paso a paso con ``pmule_rs.ackoff`` (mismo corte que el producto cartesiano de Python,
+        empates incluidos). Devuelve ``None`` si no procede: Rust desactivado, pocas rutas (modo auto) o datos que no
+        son enteros exactos (duraciones, periodos y costes enteros; costes >= 0 con ``inf`` permitido)."""
+        modo = _rs_modo()
+        if not hasattr(_rs, "ackoff") or modo == "0":
+            return None
+        if modo == "auto" and len(path_matrix.index) < _UMBRAL_RUTAS_ACKOFF:
+            return None
+        try:
+            names = list(activity_names)
+            dur = durations.reindex(names).to_numpy(dtype=float)
+            ava = periods_available.reindex(names).to_numpy(dtype=float)
+            cos = costs.reindex(names).to_numpy(dtype=float)
+        except (KeyError, ValueError, TypeError):
+            return None
+        if (not np.isfinite(dur).all() or not np.isfinite(ava).all() or np.isnan(cos).any() or (cos < 0).any()
+                or np.abs(dur).max(initial=0) > 2**50 or np.abs(ava).max(initial=0) > 2**50):
+            return None
+        fin = np.isfinite(cos)
+        if (dur != np.floor(dur)).any() or (ava != np.floor(ava)).any() or (cos[fin] != np.floor(cos[fin])).any():
+            return None
+        if fin.any() and cos[fin].max() > 2**50:
+            return None
+        M = path_matrix.reindex(columns=names, fill_value=0).to_numpy()
+        rutas = [np.flatnonzero(fila == 1).astype(np.uint32).tolist() for fila in M]
+        cortes, _, _ = _rs.ackoff(rutas, dur.astype(np.int64).tolist(), ava.astype(np.int64).tolist(),
+                                  cos.tolist(), int(reduction))
+        return [sorted(names[i] for i in c) for c in cortes]
+
     def ackoff(self, durations, min_durations, costs, reduction=100, report=False):
         def calculate_reduction_cost(activities, costs):
             return sum([costs[name] for name in set(activities)])
@@ -4025,50 +4056,63 @@ class ProjectGraph:
         # print("Result initial:")
         # print(result)
         best_option = dict()
+        rs_best = self._ackoff_rs(path_matrix, durations, periods_available, costs, activity_names, reduction)
         while step < reduction:
-            # print(80*"-")
-            # print(f"Step {step}: Durations:")
-            # print(durations)
-            # print(f"Step {step}: Periods available:")
-            # print(periods_available)
-            critical_paths = self.critical_path(durations)
-            # print(80*"-")
-            # print(f"Step {step}: Critical paths found: {list(critical_paths.keys())}")
-            critical_path_matrix = result.loc[critical_paths.keys(), activity_names]
-            # print(80*"-")
-            # print("Critical path matrix:")
-            # print(critical_path_matrix)
-            mini_path_matrix = result.loc[
-                critical_paths.keys(), self.actual_activities
-            ].loc[:, periods_available != 0]
-            # print(80*"-")
-            # print("Mini path matrix:")
-            # print(mini_path_matrix)
-            if mini_path_matrix.shape[1] == 0:
+            if rs_best is not None:
+                if step >= len(rs_best):
+                    if report:
+                        print("No more paths can be reduced.")
+                    break
+                best_option[step] = rs_best[step]
                 if report:
-                    print("No more paths can be reduced.")
-                break
-            mini_path_matrix_filtered = mini_path_matrix.apply(
-                lambda x: mini_path_matrix.columns[x.notna()], axis=1
-            )
+                    col = result.loc[path_names, step].astype(float)
+                    critical_names = list(col.index[col == col.max()])
+                    print(f"Step: {step},\t Critical paths: {critical_names}")
+                    print(f"\t\t Best option: {best_option[step]}, \t Cost: {calculate_reduction_cost(best_option[step], costs)}")
+            else:
+                # print(80*"-")
+                # print(f"Step {step}: Durations:")
+                # print(durations)
+                # print(f"Step {step}: Periods available:")
+                # print(periods_available)
+                critical_paths = self.critical_path(durations)
+                # print(80*"-")
+                # print(f"Step {step}: Critical paths found: {list(critical_paths.keys())}")
+                critical_path_matrix = result.loc[critical_paths.keys(), activity_names]
+                # print(80*"-")
+                # print("Critical path matrix:")
+                # print(critical_path_matrix)
+                mini_path_matrix = result.loc[
+                    critical_paths.keys(), self.actual_activities
+                ].loc[:, periods_available != 0]
+                # print(80*"-")
+                # print("Mini path matrix:")
+                # print(mini_path_matrix)
+                if mini_path_matrix.shape[1] == 0:
+                    if report:
+                        print("No more paths can be reduced.")
+                    break
+                mini_path_matrix_filtered = mini_path_matrix.apply(
+                    lambda x: mini_path_matrix.columns[x.notna()], axis=1
+                )
 
-            mini_path_matrix_filtered_has_empty_rows = any(
-                mini_path_matrix_filtered.apply(len) == 0
-            )
-            if mini_path_matrix_filtered_has_empty_rows:
+                mini_path_matrix_filtered_has_empty_rows = any(
+                    mini_path_matrix_filtered.apply(len) == 0
+                )
+                if mini_path_matrix_filtered_has_empty_rows:
+                    if report:
+                        print("No more paths can be reduced.")
+                    break
+
+                costes = {
+                    key: calculate_reduction_cost(key, costs)
+                    for key in product(*mini_path_matrix_filtered.values)
+                }
+                # sorted(): el orden de un set de strings varía entre procesos
+                best_option[step] = sorted(set(min(costes, key=costes.get)))
                 if report:
-                    print("No more paths can be reduced.")
-                break
-
-            costes = {
-                key: calculate_reduction_cost(key, costs)
-                for key in product(*mini_path_matrix_filtered.values)
-            }
-            # sorted(): el orden de un set de strings varía entre procesos
-            best_option[step] = sorted(set(min(costes, key=costes.get)))
-            if report:
-                print(f"Step: {step},\t Critical paths: {list(critical_paths.keys())}")
-                print(f"\t\t Best option: {best_option[step]}, \t Cost: {calculate_reduction_cost(best_option[step], costs)}")
+                    print(f"Step: {step},\t Critical paths: {list(critical_paths.keys())}")
+                    print(f"\t\t Best option: {best_option[step]}, \t Cost: {calculate_reduction_cost(best_option[step], costs)}")
             for activity in best_option[step]:
                 periods_available[activity] -= 1
                 durations[activity] -= 1

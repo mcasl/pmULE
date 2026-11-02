@@ -1,6 +1,7 @@
 //! pmule_rs: nucleo numerico de pmULE en Rust. Ver DISENO.md.
 //! Convencion: los arrays que entran y salen estan en el orden ALFABETICO de nombres (`Project.names()`);
 //! internamente todo va en indices topologicos y se permuta en la frontera.
+mod ackoff;
 mod bitset;
 mod cpm;
 mod fondahl_rs;
@@ -337,10 +338,35 @@ fn fondahl(py: Python<'_>, preds: Vec<Vec<u32>>) -> PyResult<(Vec<(u32, u32, u32
     py.detach(|| fondahl_rs::fondahl(&preds)).map_err(verr)
 }
 
+/// Procedimiento de Ackoff completo (ver `ackoff.rs`). Devuelve (cortes por paso, duraciones, periodos disponibles).
+#[pyfunction]
+#[pyo3(name = "ackoff")]
+fn ackoff_py(
+    py: Python<'_>,
+    routes: Vec<Vec<u32>>,
+    dur: Vec<i64>,
+    avail: Vec<i64>,
+    cost: Vec<f64>,
+    reduction: usize,
+) -> PyResult<(Vec<Vec<u32>>, Vec<i64>, Vec<i64>)> {
+    if dur.len() != avail.len() || dur.len() != cost.len() {
+        return Err(PyValueError::new_err("dur, avail y cost deben tener la misma longitud"));
+    }
+    if routes.iter().any(|r| r.iter().any(|&a| a as usize >= dur.len())) {
+        return Err(PyValueError::new_err("índice de actividad fuera de rango"));
+    }
+    if cost.iter().any(|c| c.is_nan() || *c < 0.0) {
+        return Err(PyValueError::new_err("los costes deben ser >= 0 (inf permitido)"));
+    }
+    let r = py.detach(|| ackoff::ackoff(&routes, &dur, &avail, &cost, reduction));
+    Ok((r.best, r.dur, r.avail))
+}
+
 #[pymodule]
 fn pmule_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Project>()?;
     m.add_function(wrap_pyfunction!(simplify_ops, m)?)?;
+    m.add_function(wrap_pyfunction!(ackoff_py, m)?)?;
     m.add_function(wrap_pyfunction!(fondahl, m)?)?;
     Ok(())
 }
