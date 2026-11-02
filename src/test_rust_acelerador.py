@@ -155,3 +155,31 @@ class TestSimplificacionRust(unittest.TestCase):
 
     def test_grande(self):
         self._iguales(tabla_aleatoria(400, 5, ventana=10, grado=4))
+
+
+@unittest.skipIf(SIN_RUST or not hasattr(pmule._rs, "fondahl"), "pmule_rs.fondahl no esta instalado")
+class TestFondahlRust(unittest.TestCase):
+    """`fondahl_construct` en Rust da exactamente las mismas listas de arcos (y el mismo conjunto de nudos) que Python."""
+
+    def test_aleatorios(self):
+        for seed in range(200):
+            tabla = tabla_aleatoria(4 + seed % 60, seed, ventana=2 + seed % 7, grado=1 + seed % 4)
+            inm = PredecessorTable.from_dict_of_sets({k: set(v) for k, v in tabla.items()}, simplify=True).immediate_predecessor
+            if seed % 3 == 0:                                   # diccionario sin ordenar
+                claves = list(inm); random.Random(seed).shuffle(claves); inm = {k: inm[k] for k in claves}
+            with self.subTest(seed=seed):
+                with con("0"):
+                    py = pmule.fondahl_construct(inm)
+                with con("force"):
+                    rs = pmule.fondahl_construct(inm)
+                self.assertEqual(py[1], rs[1])
+                self.assertEqual(py[2], rs[2])
+                self.assertEqual(py[0], rs[0])
+
+    def test_rombos(self):
+        inm = PredecessorTable.from_dict_of_sets(escalera_de_rombos(10), simplify=True).immediate_predecessor
+        with con("0"):
+            py = pmule.fondahl_construct(inm)
+        with con("force"):
+            rs = pmule.fondahl_construct(inm)
+        self.assertEqual(py, rs)

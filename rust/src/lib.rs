@@ -3,6 +3,7 @@
 //! internamente todo va en indices topologicos y se permuta en la frontera.
 mod bitset;
 mod cpm;
+mod fondahl_rs;
 mod graph;
 mod lags;
 mod sgs;
@@ -330,9 +331,16 @@ fn simplify_ops(py: Python<'_>, nn: usize, edges: Vec<(u32, u32, String)>) -> Py
     py.detach(|| simplify::simplify_ops(nn, &edges)).map_err(verr)
 }
 
+/// Fondahl/Elmaghraby: [(cola, cabeza, actividad)], [(cola, cabeza)] (ficticias) a partir de las predecesoras inmediatas.
+#[pyfunction]
+fn fondahl(py: Python<'_>, preds: Vec<Vec<u32>>) -> PyResult<(Vec<(u32, u32, u32)>, Vec<(u32, u32)>)> {
+    py.detach(|| fondahl_rs::fondahl(&preds)).map_err(verr)
+}
+
 #[pymodule]
 fn pmule_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Project>()?;
     m.add_function(wrap_pyfunction!(simplify_ops, m)?)?;
+    m.add_function(wrap_pyfunction!(fondahl, m)?)?;
     Ok(())
 }

@@ -21,6 +21,7 @@ except ImportError:
 
 _UMBRAL_RUTAS = 2000          # con menos rutas la matriz R es barata: se conserva el cálculo clásico (mismos resultados que siempre)
 _UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rápido
+_UMBRAL_ACTIVIDADES_FONDAHL = 300  # por debajo, Fondahl en Python ya es rápido
 _UMBRAL_ARCOS_SIMPLIFY = 300   # por debajo, la simplificación de ficticias en Python ya es rápida
 _RS_CACHE_PREDS: dict = {}
 
@@ -235,6 +236,11 @@ def significant_values(values, threshold):
 from collections import defaultdict as _defaultdict
 
 
+def _fondahl_rs_ok(n_actividades: int) -> bool:
+    modo = _rs_modo()
+    return hasattr(_rs, "fondahl") and (modo == "force" or (modo == "auto" and n_actividades >= _UMBRAL_ACTIVIDADES_FONDAHL))
+
+
 def fondahl_construct(immediate_predecessors: dict) -> tuple:
     """Build an Activity-on-Arrow PERT network using the Fondahl (1961) / Elmaghraby (1977)
     direct construction algorithm.
@@ -269,6 +275,20 @@ def fondahl_construct(immediate_predecessors: dict) -> tuple:
     dummy_arcs : list of (tail_node, head_node)
         One entry per dummy arrow (including source/sink connectors).
     """
+    if _fondahl_rs_ok(len(immediate_predecessors)):
+        nombres = list(immediate_predecessors)
+        ix = {a: i for i, a in enumerate(nombres)}
+        reales_rs, ficticias_rs = _rs.fondahl(
+            [[ix[p] for p in sorted(immediate_predecessors[a])] for a in nombres])
+        real_arcs = [(t, h, nombres[a]) for t, h, a in reales_rs]
+        dummy_arcs = list(ficticias_rs)
+        nodes = {0, 1}
+        for t, h, _ in real_arcs:
+            nodes |= {t, h}
+        for t, h in dummy_arcs:
+            nodes |= {t, h}
+        return nodes, real_arcs, dummy_arcs
+
     # --- Kahn's topological sort (O(V + E)) ---------------------------------
     successors: dict = _defaultdict(list)
     for act, preds in immediate_predecessors.items():
@@ -317,7 +337,7 @@ def fondahl_construct(immediate_predecessors: dict) -> tuple:
         # Rule 2 – create a fresh convergence node + one dummy per predecessor
         node = next(_next_node)
         convergence_node[preds] = node
-        for p in preds:
+        for p in sorted(preds):          # por nombre: salida determinista (un frozenset no lo es)
             dummy_arcs.append((head[p], node))
         return node
 
@@ -396,7 +416,7 @@ def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
             nx.contracted_nodes(G, v, u, self_loops=False, copy=False)
         else:
             G.remove_edge(u, v)
-    return ProjectGraph(G)
+    return ProjectGraph._adopta(G)
 
 
 def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
@@ -621,7 +641,7 @@ def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
             elif try_remove(u, v):
                 del where[name]              # quitar un arco no invalida el orden topologico
                 changed = True
-    return ProjectGraph(G)
+    return ProjectGraph._adopta(G)
 
 
 class PredecessorTable:
@@ -912,7 +932,7 @@ class PredecessorTable:
             {node: str(i + 1)
              for i, node in enumerate(nx.topological_sort(G))},
         )
-        project = ProjectGraph(G)
+        project = ProjectGraph._adopta(G)
 
         if simplify:
             project = _simplify_local(project)   # antes: _simplify_legacy(project)
@@ -927,7 +947,7 @@ class PredecessorTable:
         for source, target, data in new_graph.edges(data=True):
             if data['activity'].startswith('@'):
                 data['activity'] = f'@{source}→{target}'
-        return ProjectGraph(new_graph)
+        return ProjectGraph._adopta(new_graph)
 
     @property
     def immediate_linkage_matrix(self):
@@ -1016,6 +1036,13 @@ class ProjectGraph:
 
     def copy(self):
         return ProjectGraph(self.pert_graph)
+
+    @classmethod
+    def _adopta(cls, graph):
+        """ProjectGraph que se queda con ``graph`` SIN copiarlo (uso interno: el grafo es propio de quien llama)."""
+        pg = cls(None)
+        pg.pert_graph = graph
+        return pg
 
     def __repr__(self) -> str:
         return (f"ProjectGraph(activities={len(self.actual_activities)}, "
