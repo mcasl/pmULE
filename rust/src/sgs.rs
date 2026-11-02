@@ -9,6 +9,10 @@ pub struct Sgs {
     pub fin: Vec<i64>,
     /// (periodo 1-based, actividad, empieza?, mascara de recursos que bloquean)
     pub trace: Vec<(i64, u32, bool, u64)>,
+    /// carga acumulada por recurso y periodo (K x width)
+    pub carga: Vec<f64>,
+    /// actividades en el orden en que se planifican (como el orden de insercion de los diccionarios de Python)
+    pub order: Vec<u32>,
 }
 
 /// `dem`: n x K (fila = actividad); `limit`: K x width (width >= horizonte + max duracion + 1).
@@ -29,6 +33,7 @@ pub fn sgs_parallel(g: &Dag, dur: &[i64], dem: &[f64], k: usize, limit: &[f64], 
     let mut pending = prior;
     let mut done = vec![false; n];
     let mut trace = Vec::new();
+    let mut order: Vec<u32> = Vec::with_capacity(n);
     let mut t: i64 = 0;
     while !pending.is_empty() {
         if t > horizon { return Err("Error: el proyecto no es factible con los límites de recursos indicados".into()); }
@@ -52,7 +57,7 @@ pub fn sgs_parallel(g: &Dag, dur: &[i64], dem: &[f64], k: usize, limit: &[f64], 
                 } else if want_trace { trace.push((t + 1, a, false, mask)); }
             }
             if sched {
-                done[au] = true;
+                done[au] = true; order.push(a);
                 for &sc in g.succs(au) {
                     let sc = sc as usize; cnt[sc] -= 1;
                     if fin[au] > ready[sc] { ready[sc] = fin[au]; }
@@ -62,7 +67,7 @@ pub fn sgs_parallel(g: &Dag, dur: &[i64], dem: &[f64], k: usize, limit: &[f64], 
         pending.retain(|&a| !done[a as usize]);
         t += 1;
     }
-    Ok(Sgs { start, fin, trace })
+    Ok(Sgs { start, fin, trace, carga, order })
 }
 
 /// Lote de replicas (D: n x m i64 con filas en indices ORIGINALES). Devuelve (duracion con recursos por replica,

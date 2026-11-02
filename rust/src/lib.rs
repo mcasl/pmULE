@@ -221,21 +221,24 @@ impl Project {
     /// Planificacion en paralelo con recursos (como pmule._planificar_paralelo).
     /// dur (n,) int64; demand (n, K) f64; limit (K, W) f64; horizon. Devuelve dict(start, fin, trace) con
     /// trace = [(periodo, indice_actividad, empieza, mascara_de_recursos_que_bloquean)].
-    #[pyo3(signature = (dur, demand, limit, horizon, trace=false))]
+    #[pyo3(signature = (dur, demand, limit, horizon, trace=false, ls=None))]
     fn sgs_parallel<'py>(&self, py: Python<'py>, dur: PyReadonlyArray1<'py, i64>, demand: PyReadonlyArray2<'py, f64>, limit: PyReadonlyArray2<'py, f64>,
-                         horizon: i64, trace: bool) -> PyResult<Bound<'py, PyDict>> {
+                         horizon: i64, trace: bool, ls: Option<PyReadonlyArray1<'py, i64>>) -> PyResult<Bound<'py, PyDict>> {
         let n = self.dag.n; let ds = dur.as_slice()?; self.check_len(ds.len(), "dur")?;
         let k = demand.shape()[1]; if demand.shape()[0] != n || limit.shape()[0] != k { return Err(verr("demand debe ser (n, K) y limit (K, W)")); }
         if k > 64 { return Err(verr("maximo 64 recursos")); }
         let w = limit.shape()[1];
         let dem_topo: Vec<f64> = { let dm = demand.as_slice()?; (0..n).flat_map(|i| { let o = self.dag.orig[i] as usize; dm[o * k..o * k + k].to_vec() }).collect() };
-        let (dt, ls) = (self.to_topo(ds), limit.as_slice()?);
-        let r = py.detach(|| sgs::sgs_parallel(&self.dag, &dt, &dem_topo, k, ls, w, horizon, &self.dag.orig, None, trace)).map_err(verr)?;
+        let (dt, ls, ls_in) = (self.to_topo(ds), limit.as_slice()?, ls);
+        let ls_topo: Option<Vec<i64>> = match &ls_in { Some(a) => { let v = a.as_slice()?; self.check_len(v.len(), "ls")?; Some(self.to_topo(v)) } None => None };
+        let r = py.detach(|| sgs::sgs_parallel(&self.dag, &dt, &dem_topo, k, ls, w, horizon, &self.dag.orig, ls_topo.as_deref(), trace)).map_err(verr)?;
         let d = PyDict::new(py);
         d.set_item("start", PyArray1::from_vec(py, self.from_topo(&r.start)))?;
         d.set_item("fin", PyArray1::from_vec(py, self.from_topo(&r.fin)))?;
         let tr: Vec<(i64, u32, bool, u64)> = r.trace.iter().map(|&(p, a, e, m)| (p, self.dag.orig[a as usize], e, m)).collect();
         d.set_item("trace", tr)?;
+        d.set_item("carga", PyArray1::from_vec(py, r.carga).reshape([k, w])?)?;
+        d.set_item("order", r.order.iter().map(|&a| self.dag.orig[a as usize]).collect::<Vec<u32>>())?;
         Ok(d)
     }
     /// Lote de replicas con recursos: D (n, m) int64 -> (duracion con recursos (m,), inicios (n, m)).

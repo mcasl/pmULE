@@ -46,6 +46,20 @@ planificación con recursos (una instancia y lote). Benchmark: `tests/bench_core
 - **Empates en coma flotante.** `np.isclose` sobre longitudes de ruta (rtol 1e-5) frente a holgura relativa 1e-9: con duraciones
   enteras coinciden; con reales se han visto diferencias ~1e-5 en la sensibilidad media de Monte Carlo.
 
+## Integración en pmule.py (hecha)
+`import pmule_rs` es opcional: sin la extensión todo sigue en Python. `PMULE_RS=0` (sólo Python), `force` (Rust siempre; sirve para
+comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay activo.
+- `ProjectGraph.tau`, `tau_sensitivity`, `monte_carlo`: en modo auto usan Rust sólo con más de 2 000 rutas (`_UMBRAL_RUTAS`), donde la
+  matriz R es costosa; con pocas rutas se conserva el cálculo clásico (resultados idénticos a las versiones anteriores).
+- `_planificar_paralelo` (y con él `asignar_multi`, `monte_carlo_recursos`, `crashing_recursos`...): Rust con 150 o más actividades;
+  mismas decisiones, mismo orden de los diccionarios, misma traza y misma carga.
+- Siguen en Python: `critical_path` (los nombres «Ruta_k» dependen de enumerar todas las rutas), criticidad blanda (ya es DP en numpy
+  y su orden de salida lo fija `RoyDAG`), construcción del grafo de flechas (Fondahl + `_simplify_local`).
+- Tests: `src/test_rust_acelerador.py` (compara motores); `rust/tests/run_modos.sh` pasa la batería rápida con `PMULE_RS=0|auto|force`
+  (980 pruebas + 370 subpruebas en cada modo; no incluye `tests_ejercicios`, los cuadernos).
+- Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito y los empates
+  casi exactos (ver «Diferencias»).
+
 ## Pendiente
-Fondahl + `_simplify_local` (grafo de flechas con ficticias, necesario para dibujar), crashing/Ackoff (corte mínimo), integración en
-`pmule.py` con respaldo en Python (`try: import pmule_rs`), wheel manylinux x86_64 para legio2 y CI.
+Fondahl + `_simplify_local` en Rust (mismo orden de nodos y de ficticias que NetworkX), crashing/Ackoff (corte mínimo), caché de R en
+`ProjectGraph`, wheel manylinux x86_64 para legio2 y CI, ejecutar `tests_ejercicios` (cuadernos) en los tres modos.

@@ -8,9 +8,45 @@ import math
 from math import ceil
 from typing import Dict, Set, Tuple
 
+import os as _os
+
 import networkx as nx
 import numpy as np
 import pandas as pd
+
+try:   # aceleración opcional en Rust (carpeta rust/, ver rust/DISENO.md): sin ella todo funciona igual, sólo en Python
+    import pmule_rs as _rs
+except ImportError:
+    _rs = None
+
+_UMBRAL_RUTAS = 2000          # con menos rutas la matriz R es barata: se conserva el cálculo clásico (mismos resultados que siempre)
+_UMBRAL_ACTIVIDADES_SGS = 150  # por debajo, el planificador en Python ya es rápido
+_RS_CACHE_PREDS: dict = {}
+
+
+def _rs_modo() -> str:
+    """Motor numérico según la variable de entorno ``PMULE_RS``: ``"0"`` (sólo Python), ``"force"`` (Rust siempre que
+    se pueda, para comparar motores) o ``"auto"`` (por defecto: Rust sólo donde el cálculo en Python es costoso)."""
+    v = _os.environ.get("PMULE_RS", "auto").strip().lower()
+    if _rs is None or v in ("0", "off", "no", "false"):
+        return "0"
+    return "force" if v == "force" else "auto"
+
+
+def motor() -> str:
+    """``"rust"`` si la extensión ``pmule_rs`` está instalada y activada, ``"python"`` en otro caso."""
+    return "python" if _rs_modo() == "0" else "rust"
+
+
+def _rs_project_de_preds(preds):
+    """``pmule_rs.Project`` de un diccionario {actividad: predecesoras}, con una pequeña caché."""
+    clave = (len(preds), hash(frozenset((a, frozenset(p)) for a, p in preds.items())))
+    P = _RS_CACHE_PREDS.get(clave)
+    if P is None:
+        if len(_RS_CACHE_PREDS) >= 8:
+            _RS_CACHE_PREDS.pop(next(iter(_RS_CACHE_PREDS)))
+        P = _RS_CACHE_PREDS[clave] = _rs.Project({a: set(p) for a, p in preds.items()})
+    return P
 
 
 def highlight_first_minimum(row):
@@ -2761,6 +2797,19 @@ class ProjectGraph:
     # Asignación con varios recursos limitados
     # ------------------------------------------------------------------
 
+    def _rs_project(self):
+        """``pmule_rs.Project`` de este proyecto (en caché mientras no cambie el grafo) o ``None`` si hay que usar Python:
+        Rust desactivado o, en modo automático, proyecto con pocas rutas (``_UMBRAL_RUTAS``)."""
+        modo = _rs_modo()
+        if modo == "0":
+            return None
+        huella = hash(frozenset(self.pert_graph.edges(data="activity")))
+        cache = self.__dict__.get("_rs_cache")
+        if cache is None or cache[0] != huella:
+            P = _rs.Project(self._real_predecessors())
+            cache = self.__dict__["_rs_cache"] = (huella, P, P.route_counts()[2])
+        return None if (modo == "auto" and cache[2] <= _UMBRAL_RUTAS) else cache[1]
+
     def _real_predecessors(self):
         """Predecesoras inmediatas de cada actividad real, deducidas del grafo.
 
@@ -4357,6 +4406,9 @@ class ProjectGraph:
         -------
         float  τ = max_{rutas p} Σ_{i∈p} t_i
         """
+        P = self._rs_project()                # muchas rutas: DP en Rust, sin construir R
+        if P is not None:
+            return float(P.cpm(np.array([durations.get(a, 0.0) for a in P.names()], dtype=float))["tau"])
         R = self.path_matrix(dummies=False)   # (n_paths, n_activities)
         t = np.array([durations.get(a, 0.0) for a in R.columns])
         return float(np.max(R.values @ t))
@@ -4372,6 +4424,10 @@ class ProjectGraph:
         -------
         pd.Series indexada por actividad, orden descendente.
         """
+        P = self._rs_project()                # muchas rutas: DP en Rust, sin construir R
+        if P is not None:
+            g, _ = P.sensitivity(np.array([durations.get(a, 0.0) for a in P.names()], dtype=float))
+            return pd.Series(g, index=P.names()).sort_values(ascending=False)
         R = self.path_matrix(dummies=False)
         t = np.array([durations.get(a, 0.0) for a in R.columns])
         lengths = R.values @ t
@@ -7450,6 +7506,23 @@ class ProjectGraph:
         """
         rng = np.random.default_rng(seed)
 
+        P = self._rs_project()      # muchas rutas: DP por lotes en Rust (sin R); mismas muestras (mismo orden de sorteo)
+        if P is not None:
+            acts = P.names()
+            unknown = sorted(set(distributions) - set(acts) - set(self.dummies))
+            if unknown:
+                import warnings
+                warnings.warn(f"Distribuciones para actividades desconocidas: {unknown}. "
+                              "Se ignoran.", UserWarning, stacklevel=2)
+            Tm = np.zeros((len(acts), n_samples))
+            for j, a in enumerate(acts):
+                if a in distributions:
+                    Tm[j] = _make_sampler(rng, distributions[a])(n_samples)
+            out = P.batch_sensitivity(Tm)
+            sens_mean = pd.Series(out["sensitivity_mean"], index=acts,
+                                  name="empirical_sensitivity").sort_values(ascending=False)
+            return MonteCarloResult(tau_samples=out["tau"], sensitivity_mean=sens_mean, n_samples=n_samples, seed=seed)
+
         # ── Simular (vectorizado) ──────────────────────────────────
         # T: (n_samples × n_act) muestras; R: (n_paths × n_act) rutas.
         # Longitudes de ruta P = T @ Rᵀ → (n_samples × n_paths); τ = max fila.
@@ -7687,6 +7760,10 @@ def _planificar_paralelo(preds, orden, dur, dem, limite, horizonte, etiquetas, l
     con ``traza`` = lista de (periodo, actividad, 'empieza'|'espera', recursos que bloquean).
     """
     K = limite.shape[0]
+    if len(orden) >= _UMBRAL_ACTIVIDADES_SGS or _rs_modo() == "force":
+        r = _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls)
+        if r is not None:
+            return r
     if ls is None:
         ls = _cpm_puro(preds, dur, orden)[1]
     prior = sorted(orden, key=lambda a: (ls[a], dur[a], a))
@@ -7716,6 +7793,28 @@ def _planificar_paralelo(preds, orden, dur, dem, limite, horizonte, etiquetas, l
                 traza.append((t + 1, a, "espera", ", ".join(bloqueo)))
         t += 1
     return inicio, fin, traza, carga
+
+
+def _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls):
+    """Versión en Rust de ``_planificar_paralelo`` (mismas decisiones, traza y carga). Devuelve ``None`` si no se puede usar
+    (Rust desactivado o entradas fuera de lo que admite) y entonces se planifica en Python."""
+    if _rs_modo() == "0" or limite.shape[0] > 64 or set(preds) != set(orden):
+        return None
+    if any(x not in preds for p in preds.values() for x in p):
+        return None
+    if any(int(dur[a]) != dur[a] for a in orden):
+        return None
+    P = _rs_project_de_preds(preds)
+    nombres, K = P.names(), limite.shape[0]
+    d = np.array([dur[a] for a in nombres], dtype=np.int64)
+    dm = np.array([np.asarray(dem[a], dtype=float) for a in nombres], dtype=float).reshape(len(nombres), K)
+    lsv = None if ls is None else np.array([ls[a] for a in nombres], dtype=np.int64)
+    r = P.sgs_parallel(d, dm, np.ascontiguousarray(limite, dtype=float), int(horizonte), True, lsv)
+    inicio = {nombres[i]: int(r["start"][i]) for i in r["order"]}
+    fin = {nombres[i]: int(r["fin"][i]) for i in r["order"]}
+    traza = [(p, nombres[a], "empieza" if e else "espera", ", ".join(etiquetas[k] for k in range(K) if m >> k & 1))
+             for p, a, e, m in r["trace"]]
+    return inicio, fin, traza, r["carga"]
 
 
 def _cadena_critica(preds, inicio, fin, traza, dem, T, etiquetas):
