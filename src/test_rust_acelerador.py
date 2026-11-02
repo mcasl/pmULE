@@ -49,7 +49,7 @@ class TestMotorRust(unittest.TestCase):
             tabla = tabla_aleatoria(14 + 2 * seed, seed)
             pg = ProjectGraph.from_dict_of_sets(tabla, simplify=True)
             rng = random.Random(seed)
-            d = {a: rng.randint(1, 6) for a in tabla}
+            d = {a: rng.randint(0, 6) for a in tabla}     # incluye duraciones nulas: R' canonica, ambos motores coinciden
             with con("0"):
                 tau0, s0 = pg.tau(d), pg.tau_sensitivity(d)
             with con("force"):

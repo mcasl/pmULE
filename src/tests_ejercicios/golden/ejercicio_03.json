@@ -646,7 +646,7 @@
   },
   {
    "index": 29,
-   "source": "camino_critico = proyecto.display_critical_path(durations=datos_proyecto['duration'])",
+   "source": "camino_critico = display(explica_camino_critico(proyecto, datos_proyecto['duration'], 'semanas'))",
    "vars": {
     "camino_critico": null
    }
@@ -677,7 +677,7 @@
      ],
      "index": [
       "Route_2",
-      "Route_12"
+      "Route_10"
      ]
     }
    }
@@ -941,64 +941,6 @@
        {
         "__nan__": true
        },
-       30.0,
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       10.0,
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       50.0,
-       {
-        "__nan__": true
-       },
-       10.0,
-       10.0,
-       10.0
-      ],
-      [
-       {
-        "__nan__": true
-       },
-       30.0,
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       10.0,
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       {
-        "__nan__": true
-       },
-       5.0,
-       16.0,
-       15.0,
-       15.0
-      ],
-      [
-       {
-        "__nan__": true
-       },
        {
         "__nan__": true
        },
@@ -1128,8 +1070,6 @@
       "Route_8",
       "Route_9",
       "Route_10",
-      "Route_11",
-      "Route_12",
       "0",
       "1",
       "2"
@@ -1268,7 +1208,7 @@
      "index": [
       "Route_2",
       "Route_8",
-      "Route_12"
+      "Route_10"
      ]
     }
    }

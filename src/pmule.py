@@ -1048,7 +1048,35 @@ class ProjectGraph:
         result_project = result_table.create_project(simplify=simplify)
         return result_project
 
+    def _rutas_canonicas(self):
+        """Rutas de la matriz R' canónica (sin ficticias): caminos origen→sumidero del grafo de Roy reducido transitivamente,
+        es decir, las cadenas maximales del orden parcial de precedencias. Dependen sólo de las precedencias, no de cómo se dibujó
+        el PERT. Salida ``{"Route_k": [actividades en el orden de la ruta]}`` ordenada lexicográficamente por nombres."""
+        dag = self.roy_dag()
+        acts, n = dag.acts, dag.n
+        succ = [sorted(s, key=acts.__getitem__) for s in dag.succ]
+        fuentes = sorted((i for i in range(n) if dag.pred[i].size == 0), key=acts.__getitem__)
+        rutas = []
+        for s0 in fuentes:
+            camino, cursor = [s0], [0]
+            while camino:
+                ss = succ[camino[-1]]
+                if not ss:
+                    rutas.append([acts[i] for i in camino])
+                    camino.pop(); cursor.pop()
+                elif cursor[-1] < len(ss):
+                    cursor[-1] += 1
+                    camino.append(ss[cursor[-1] - 1]); cursor.append(0)
+                else:
+                    camino.pop(); cursor.pop()
+        return {f"Route_{i + 1}": r for i, r in enumerate(rutas)}
+
     def paths(self, dummies=True):
+        """Rutas del proyecto. Con ``dummies=True``, los caminos del grafo de flechas (PERT) con sus ficticias. Con
+        ``dummies=False``, las rutas canónicas R' (:meth:`_rutas_canonicas`): cadenas maximales del grafo de Roy reducido,
+        independientes del dibujo (el PERT simplificado puede tener caminos «atajo» que se saltan actividades)."""
+        if not dummies:
+            return self._rutas_canonicas()
         first_node, last_node = self.nodes[0], self.nodes[-1]
         edges_from_nodes = self.edges_from_nodes
         result = []
@@ -1069,6 +1097,7 @@ class ProjectGraph:
         return result
 
     def path_matrix(self, dummies=True):
+        """Matriz de rutas R (rutas × actividades). ``dummies=False`` da la R' canónica (sin ficticias, cadenas maximales del grafo de Roy)."""
         paths = self.paths(dummies=dummies)
         activities = self.activities if dummies else self.actual_activities
         result = pd.DataFrame(0, index=activities, columns=paths.keys())

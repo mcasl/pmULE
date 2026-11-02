@@ -104,9 +104,7 @@ def test_sensibilidad_sin_rutas_igual_que_con_R(n, seed, ventana, grado):
     ix = {a: i for i, a in enumerate(P.names())}
     perm = [ix[a] for a in cols]
     rng = np.random.default_rng(seed)
-    # duraciones >= 1 y muchos empates: con duraciones nulas el grafo de flechas de pmULE puede tener rutas «atajo»
-    # (se saltan una actividad) que empatan con la ruta completa y cambian el reparto de la sensibilidad
-    T = rng.integers(1, 4, (len(ix), 40)).astype(float)
+    T = rng.integers(0, 4, (len(ix), 40)).astype(float)               # muchos empates y duraciones nulas
     sens_sum = np.zeros(len(ix)); crit_sum = np.zeros(len(ix)); taus = []
     for j in range(T.shape[1]):
         t = np.ascontiguousarray(T[:, j])
@@ -137,17 +135,12 @@ def test_rutas_y_rutas_criticas(n, seed, ventana, grado):
     pg = ProjectGraph.from_dict_of_sets(tabla, simplify=True)
     R = pg.path_matrix(dummies=False)
     nombres = P.names()
-    esperadas = {tuple(c for c in R.columns if R.loc[r, c]) for r in R.index}
     ip, ind = P.routes()
-    rutas = [tuple(nombres[i] for i in ind[ip[k]:ip[k + 1]]) for k in range(len(ip) - 1)]
-    assert rutas == sorted(rutas)                                                       # orden lexicografico por nombres
-    assert len(rutas) == len(set(rutas)) == P.route_counts()[2]
-    propias = {tuple(sorted(r)) for r in rutas}
-    assert propias <= {tuple(sorted(r)) for r in esperadas}                             # toda cadena del DAG es una fila de R
-    for extra in {tuple(sorted(r)) for r in esperadas} - propias:                       # filas de R que no son cadenas: atajos
-        assert any(set(extra) < set(r) for r in rutas)                                  # que se saltan actividades de una ruta
+    rutas = [[nombres[i] for i in ind[ip[k]:ip[k + 1]]] for k in range(len(ip) - 1)]
+    assert rutas == list(pg.paths(dummies=False).values())          # R' canonica: mismas rutas, mismo orden
+    assert len(rutas) == len(R) == P.route_counts()[2]
     rng = random.Random(seed)
-    dur = {a: rng.randint(1, 4) for a in nombres}
+    dur = {a: rng.randint(0, 4) for a in nombres}
     t = np.array([dur[a] for a in nombres], dtype=np.int64)
     ip, ind = P.critical_routes_int(t)
     crit = {frozenset(nombres[i] for i in ind[ip[k]:ip[k + 1]]) for k in range(len(ip) - 1)}
