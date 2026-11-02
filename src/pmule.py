@@ -29,12 +29,13 @@ START, FINISH = "start", "finish"   # nodos explícitos del grafo de Roy en las 
 
 
 def _rs_modo() -> str:
-    """Motor numérico según la variable de entorno ``PMULE_RS``: ``"0"`` (sólo Python), ``"force"`` (Rust siempre que
-    se pueda, para comparar motores) o ``"auto"`` (por defecto: Rust sólo donde el cálculo en Python es costoso)."""
-    v = _os.environ.get("PMULE_RS", "auto").strip().lower()
+    """Motor numérico según la variable de entorno ``PMULE_RS``: ``"0"`` (sólo Python), ``"force"`` (por defecto: Rust siempre
+    que se pueda) o ``"auto"`` (Rust sólo donde el cálculo en Python es costoso; con reales, ``tau`` y Monte Carlo
+    conservan el último dígito de Python con pocas rutas)."""
+    v = _os.environ.get("PMULE_RS", "force").strip().lower()
     if _rs is None or v in ("0", "off", "no", "false"):
         return "0"
-    return "force" if v == "force" else "auto"
+    return "auto" if v == "auto" else "force"
 
 
 def motor() -> str:

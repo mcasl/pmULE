@@ -51,8 +51,7 @@ planificación con recursos (una instancia y lote). Benchmark: `tests/bench_core
 - Resueltas (2-nov-2026): `path_matrix(dummies=False)` es ya la R′ canónica (cadenas maximales del Roy reducido, sin atajos) y los empates en coma flotante usan en Python la misma tolerancia relativa 1e-9 que Rust. No quedan casos en que el acelerador deba ceder a Python por diferencias de resultado.
 
 ## Integración en pmule.py (hecha)
-`import pmule_rs` es opcional: sin la extensión todo sigue en Python. `PMULE_RS=0` (sólo Python), `force` (Rust siempre; sirve para
-comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay activo.
+`import pmule_rs` es opcional: sin la extensión todo sigue en Python. `PMULE_RS=0` (sólo Python), `force` (Rust siempre que se pueda; **por defecto desde el 3-nov**) o `auto` (sólo donde Python es costoso). `pmule.motor()` dice qué motor hay activo.
 - `ProjectGraph.tau`, `tau_sensitivity`, `monte_carlo`: en modo auto usan Rust sólo con más de 2 000 rutas (`_UMBRAL_RUTAS`), donde la
   matriz R es costosa; con pocas rutas se conserva el cálculo clásico (resultados idénticos a las versiones anteriores).
 - `_planificar_paralelo` (y con él `asignar_multi`, `monte_carlo_recursos`, `crashing_recursos`...): Rust siempre (umbral 0);
