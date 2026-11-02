@@ -23,7 +23,7 @@ Python sigue siendo la referencia (oráculo de los tests) y el respaldo cuando `
 
 ## Fuera de alcance de esta fase
 Fondahl + `_simplify_local` (grafo de flechas con ficticias, necesario para dibujar PERT/Roy) y el resto de la capa de dibujo siguen en Python/NetworkX.
-Las diferencias con numpy: empates casi exactos en coma flotante (`np.isclose` sobre rutas vs. tolerancia relativa sobre la holgura); con duraciones enteras coinciden.
+Empates en coma flotante: Python y Rust usan la misma tolerancia relativa 1e-9 (sobre la longitud de ruta en Python, sobre la holgura en Rust).
 
 ## Estado y resultados (2-nov-2026, Mac Intel 4 núcleos / 8 hilos)
 Implementado y verificado contra `pmule.py` (`tests/test_oracle.py`: 190 pasan, 8 se saltan por exceso de rutas para el oráculo basado en R):
@@ -39,12 +39,7 @@ planificación con recursos (una instancia y lote). Benchmark: `tests/bench_core
 | Sensibilidad Monte Carlo, n = 3 000 | exige R (exponencial) | 34 µs/réplica, sin R |
 
 ## Diferencias conocidas con pmULE
-- **Rutas «atajo».** `path_matrix` enumera rutas del grafo de flechas simplificado, que puede contener rutas que se saltan una actividad
-  (p. ej. T003→T005→T009→T012 con T005→T009 sólo transitiva). `Project.routes()` da las cadenas del DAG de actividades. Con
-  duraciones > 0 un atajo nunca empata con la ruta completa, así que τ, rutas críticas y sensibilidad coinciden; con actividades de
-  duración nula puede cambiar el reparto de la sensibilidad (empate con el atajo).
-- **Empates en coma flotante.** `np.isclose` sobre longitudes de ruta (rtol 1e-5) frente a holgura relativa 1e-9: con duraciones
-  enteras coinciden; con reales se han visto diferencias ~1e-5 en la sensibilidad media de Monte Carlo.
+- Resueltas (2-nov-2026): `path_matrix(dummies=False)` es ya la R′ canónica (cadenas maximales del Roy reducido, sin atajos) y los empates en coma flotante usan en Python la misma tolerancia relativa 1e-9 que Rust. No quedan casos en que el acelerador deba ceder a Python por diferencias de resultado.
 
 ## Integración en pmule.py (hecha)
 `import pmule_rs` es opcional: sin la extensión todo sigue en Python. `PMULE_RS=0` (sólo Python), `force` (Rust siempre; sirve para
@@ -57,8 +52,7 @@ comparar motores) o `auto` (por defecto). `pmule.motor()` dice qué motor hay ac
   y su orden de salida lo fija `RoyDAG`), construcción del grafo de flechas (Fondahl + `_simplify_local`).
 - Tests: `src/test_rust_acelerador.py` (compara motores); `rust/tests/run_modos.sh` pasa la batería rápida con `PMULE_RS=0|auto|force`
   (980 pruebas + 370 subpruebas en cada modo; no incluye `tests_ejercicios`, los cuadernos).
-- Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito y los empates
-  casi exactos (ver «Diferencias»).
+- Con duraciones reales, τ y la sensibilidad de Monte Carlo coinciden con el cálculo por R salvo el redondeo del último dígito.
 
 ## Pendiente
 Fondahl + `_simplify_local` en Rust (mismo orden de nodos y de ficticias que NetworkX), crashing/Ackoff (corte mínimo), caché de R en

@@ -4461,7 +4461,7 @@ class ProjectGraph:
         t = np.array([durations.get(a, 0.0) for a in R.columns])
         lengths = R.values @ t
         tau_val = float(np.max(lengths))
-        critical_mask = np.isclose(lengths, tau_val)
+        critical_mask = lengths >= tau_val - 1e-9 * max(abs(tau_val), 1.0)   # misma tolerancia que Rust
         n_critical = int(critical_mask.sum())
         gradient = R.values[critical_mask].sum(axis=0) / n_critical
         return pd.Series(gradient, index=R.columns).sort_values(ascending=False)
@@ -7573,7 +7573,9 @@ class ProjectGraph:
         # Sensibilidad empírica: media sobre réplicas de la fracción de rutas
         # críticas que contienen cada actividad (misma definición que
         # tau_sensitivity, calculada en bloque).
-        critical = np.isclose(P, tau_samples[:, None])          # (n_samples × n_paths)
+        # tolerancia relativa 1e-9 (la misma que usa el núcleo Rust)
+        tol = 1e-9 * np.maximum(np.abs(tau_samples), 1.0)
+        critical = P >= (tau_samples - tol)[:, None]            # (n_samples × n_paths)
         n_crit = critical.sum(axis=1, keepdims=True)             # ≥ 1 siempre
         grad = (critical.astype(float) @ R) / n_crit             # (n_samples × n_act)
         sens_mean = pd.Series(grad.mean(axis=0), index=acts,
