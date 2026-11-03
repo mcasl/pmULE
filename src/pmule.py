@@ -3580,6 +3580,64 @@ class ProjectGraph:
                 return None
             return dict(T=max(fin.values(), default=0), ini=ini, fin=fin, traza=traza, dur=dur, dem=dem)
 
+        # Camino rápido con Rust: sólo la duración T de cada candidato, con vectores y el proyecto Rust ya construido
+        # (mismas decisiones que ``evaluar``: misma comprobación de límites y mismo planificador).
+        evaluar_T = None
+        try:
+            if (_rs_modo() != "0" and hasattr(_rs, "Project") and m["limite"].shape[0] <= 64
+                    and set(preds) == set(orden) and all(x in preds for p in preds.values() for x in p)
+                    and all(int(dur0[a]) == dur0[a] for a in acts)):
+                P_rs = _rs_project_de_preds(preds)
+                nom = P_rs.names()
+                pos = {a: i for i, a in enumerate(acts)}
+                perm = np.array([pos[a] for a in nom], dtype=np.int64)
+                base_p, extra_p = base_m[perm], extra_m[perm]
+                dur0_p = np.array([dur0[a] for a in nom], dtype=np.int64)
+                limite_c = np.ascontiguousarray(m["limite"], dtype=float)
+                horizonte_c = int(m["horizonte"])
+
+                def evaluar_T(red):
+                    redv = np.array([red[a] for a in nom], dtype=float)
+                    dem_p = base_p + extra_p * redv[:, None]
+                    if (dem_p > tope).any():
+                        return None
+                    try:
+                        r = P_rs.sgs_parallel(dur0_p - redv.astype(np.int64), dem_p, limite_c, horizonte_c, False, None)
+                    except ValueError:
+                        return None
+                    orden_r = np.asarray(r["order"])
+                    return int(np.asarray(r["fin"])[orden_r].max()) if len(orden_r) else 0
+        except Exception:
+            evaluar_T = None
+
+        # Con Rust, los candidatos de cada paso se evalúan juntos y en paralelo (``sgs_candidates``): sólo devuelve la duración
+        # con recursos de cada uno; el elegido se vuelve a planificar abajo con traza. Mismas decisiones que ``evaluar``.
+        evaluar_lote = None
+        if (_rs_modo() != "0" and hasattr(_rs, "Project") and K_rec <= 64 and set(preds) == set(orden)
+                and all(x in preds for p in preds.values() for x in p)
+                and all(int(dur0[a]) == dur0[a] for a in acts)):
+            try:
+                P_rs = _rs_project_de_preds(preds)
+                if hasattr(P_rs, "sgs_candidates"):
+                    nom = list(P_rs.names())
+                    pos_rs = {a: i for i, a in enumerate(nom)}
+                    dur0_v = np.array([int(dur0[a]) for a in nom], dtype=np.int64)
+                    base_v = np.ascontiguousarray(np.array([np.asarray(base[a], dtype=float) for a in nom], dtype=float).reshape(len(nom), K_rec))
+                    extra_v = np.ascontiguousarray(np.array([np.asarray(extra[a], dtype=float) for a in nom], dtype=float).reshape(len(nom), K_rec))
+                    tope_v = np.ascontiguousarray(tope, dtype=float)
+                    limite_v = np.ascontiguousarray(m["limite"], dtype=float)
+                    horizonte_v = int(m["horizonte"])
+
+                    def evaluar_lote(red_actual, candidatos):
+                        R = np.tile(np.array([red_actual[a] for a in nom], dtype=np.int64), (len(candidatos), 1))
+                        for i_c, cand in enumerate(candidatos):
+                            for a in cand:
+                                R[i_c, pos_rs[a]] += 1
+                        T_v, ok_v = P_rs.sgs_candidates(dur0_v, R, base_v, extra_v, tope_v, limite_v, horizonte_v)
+                        return [int(t) if o else None for t, o in zip(T_v, ok_v)]
+            except Exception:
+                evaluar_lote = None
+
         import itertools
         red = {a: 0 for a in acts}
         ev = evaluar(red)
@@ -3612,21 +3670,28 @@ class ProjectGraph:
             if corte and all(reducible(a) for a in corte) and tuple(corte) not in candidatos:
                 candidatos.append(tuple(corte))
             mejor, evaluados, sin_mejora = None, 0, 0
-            for cand in candidatos:
+            Ts = evaluar_lote(red, candidatos) if evaluar_lote is not None else None
+            for i_c, cand in enumerate(candidatos):
                 red2 = dict(red)
                 for a in cand:
                     red2[a] += 1
-                ev2 = evaluar(red2, con_traza=False)  # la traza sólo hace falta para el candidato elegido
-                if ev2 is None:
+                if Ts is not None:
+                    T2 = Ts[i_c]
+                elif evaluar_T is not None:
+                    T2 = evaluar_T(red2)
+                else:
+                    ev2 = evaluar(red2, con_traza=False)  # la traza sólo hace falta para el candidato elegido
+                    T2 = None if ev2 is None else ev2["T"]
+                if T2 is None:
                     continue
                 evaluados += 1
-                if ev2["T"] >= T:
+                if T2 >= T:
                     if len(cand) == 1:
                         sin_mejora += 1
                     continue
-                clave = (sum(ucr[a] for a in cand), -(T - ev2["T"]), cand)
+                clave = (sum(ucr[a] for a in cand), -(T - T2), cand)
                 if mejor is None or clave < mejor[0]:
-                    mejor = (clave, cand, red2, ev2)
+                    mejor = (clave, cand, red2, None)
             if mejor is None:
                 motivo = "ninguna reducción de una unidad acorta el plazo con estos recursos"
                 break
