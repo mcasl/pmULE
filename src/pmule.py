@@ -4215,8 +4215,8 @@ class ProjectGraph:
         pero con coste polinomico aunque el numero de rutas sea astronomico (verificado con 2.6e9 rutas: < 0.5 s por
         instancia). Mismo retorno que :meth:`ackoff`: ``(None, cortes, duraciones, periodos_disponibles)``.
 
-        Las actividades con coste ``inf`` NO se acortan nunca (sus periodos disponibles se fijan a 0 en el resultado;
-        lo normal es que su duracion ya sea igual a la minima). Si alguna ruta critica solo contiene actividades no
+        Las actividades con coste ``inf`` NO se acortan nunca (lo normal es que su duracion ya sea igual a la minima;
+        si no, se quedan como estan y sus periodos disponibles se devuelven sin tocar). Si alguna ruta critica solo contiene actividades no
         acortables, el procedimiento se detiene. Exige duraciones, minimas y costes finitos enteros."""
         durations = pd.Series(durations, dtype=float) if isinstance(durations, dict) else durations.astype(float)
         min_durations = pd.Series(min_durations, dtype=float) if isinstance(min_durations, dict) else min_durations.astype(float)
@@ -4242,10 +4242,8 @@ class ProjectGraph:
         rank = {a: i for i, a in enumerate(acts)}
         dd = {a: int(x) for a, x in zip(acts, d)}
         cc = dict(zip(acts, c.tolist()))
-        avail = {a: int(x - y) for a, x, y in zip(acts, d, m)}
-        for a in acts:
-            if not math.isfinite(cc[a]):
-                avail[a] = 0                      # inf: no se acorta
+        real = {a: int(x - y) for a, x, y in zip(acts, d, m)}
+        avail = {a: (real[a] if math.isfinite(cc[a]) else 0) for a in acts}      # inf: no se acorta
         best_option = {}
         for step in range(int(reduction)):
             cut = _corte_critico_ackoff(order, preds, dd, avail, cc, rank)
@@ -4259,7 +4257,8 @@ class ProjectGraph:
             for a in cut:
                 dd[a] -= 1
                 avail[a] -= 1
-        return None, best_option, pd.Series(dd, dtype=float).reindex(durations.index), pd.Series(avail, dtype=float).reindex(durations.index)
+                real[a] -= 1
+        return None, best_option, pd.Series(dd, dtype=float).reindex(durations.index), pd.Series(real, dtype=float).reindex(durations.index)
 
     def ackoff(self, durations, min_durations, costs, reduction=100, report=False, tabla=True, metodo="rutas"):
         """Ackoff-Sasieni paso a paso. Devuelve ``(tabla, cortes, duraciones, periodos_disponibles)``.
@@ -4268,8 +4267,8 @@ class ProjectGraph:
         hay ``report``: los cortes y las duraciones son idénticos y el coste cae a lo que tarda el núcleo (en la
         tabla se iba más de la mitad del tiempo, sobre todo en el ``Styler`` de pandas).
 
-        Las actividades con coste ``inf`` no se acortan nunca (sus periodos disponibles se fijan a 0); si una ruta
-        crítica solo tiene actividades así, se detiene el procedimiento.
+        Las actividades con coste ``inf`` no se acortan nunca (no entran en ningún corte; sus periodos disponibles
+        se muestran tal cual); si una ruta crítica solo tiene actividades así, se detiene el procedimiento.
 
         ``metodo``: ``"rutas"`` (por defecto; construye R′ y resuelve el conjunto de golpe), ``"mincut"``
         (:meth:`ackoff_mincut`, sin rutas; ``tabla`` devuelta es ``None``) o ``"auto"`` (mincut si hay más de
@@ -4295,8 +4294,8 @@ class ProjectGraph:
         if metodo == "mincut":
             return self.ackoff_mincut(durations, min_durations, costs, reduction=reduction, report=report)
         periods_available = durations - min_durations
-        # coste inf = no acortable: sin periodos disponibles
-        periods_available = periods_available.where(~np.isinf(costs.reindex(periods_available.index).astype(float)), 0)
+        # coste inf = no acortable: nunca entra en un corte (los periodos disponibles que se muestran no cambian)
+        inf_mask = pd.Series(np.isinf(costs.reindex(periods_available.index).astype(float).to_numpy()), index=periods_available.index)
         # print(80*"-")
         # print("Periods available for reduction:")
         # print(periods_available)
@@ -4304,7 +4303,7 @@ class ProjectGraph:
         path_matrix = self.path_matrix(dummies=False)
         path_names = path_matrix.index
         activity_names = self.actual_activities
-        rs_best = self._ackoff_rs(path_matrix, durations, periods_available, costs, activity_names, reduction)
+        rs_best = self._ackoff_rs(path_matrix, durations, periods_available.where(~inf_mask, 0), costs, activity_names, reduction)
         con_tabla = tabla or report or rs_best is None
         step = 0
         best_option = dict()
@@ -4341,7 +4340,7 @@ class ProjectGraph:
                 # print(critical_path_matrix)
                 mini_path_matrix = result.loc[
                     critical_paths.keys(), self.actual_activities
-                ].loc[:, periods_available != 0]
+                ].loc[:, (periods_available != 0) & ~inf_mask]
                 # print(80*"-")
                 # print("Mini path matrix:")
                 # print(mini_path_matrix)
