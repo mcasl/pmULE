@@ -2,6 +2,7 @@
 y reordenación opcional por precedencia."""
 import unittest
 import pandas as pd
+from requiere_latex import requiere_pdflatex
 from pmule import PredecessorTable, MatrizEnlace, _codigo_matriz_tikz, _geometria_matriz
 
 
@@ -27,11 +28,13 @@ class TestMatrizEnlace(unittest.TestCase):
         self.assertIn("rotate=90", l)
         self.assertIn("line cap=round", l)
 
+    @requiere_pdflatex
     def test_por_defecto_no_reordena(self):
         t = tabla(LARGOS)
         m = MatrizEnlace(t.immediate_linkage_matrix)
         self.assertEqual(list(m.data.index), list(t.immediate_linkage_matrix.index))
 
+    @requiere_pdflatex
     def test_ordenar_deja_triangular_inferior(self):
         for filas in (CORTOS, LARGOS):
             t = tabla(filas)
@@ -43,11 +46,13 @@ class TestMatrizEnlace(unittest.TestCase):
         self.assertEqual(list(MatrizEnlace(tabla(LARGOS).immediate_linkage_matrix, ordenar=True).data.index),
                          ["Excavación", "Cimentación", "Muros"])
 
+    @requiere_pdflatex
     def test_display_con_parametro(self):
         t = tabla(CORTOS)
         self.assertEqual(list(t.display_immediate_linkage_matrix(ordenar=True).data.index), list("ABCD"))
         self.assertTrue(hasattr(t.display_distant_linkage_matrix(ordenar=True), "data"))
 
+    @requiere_pdflatex
     def test_html_incrusta_svg(self):
         h = MatrizEnlace(tabla(CORTOS).immediate_linkage_matrix)._repr_html_()
         self.assertIn("data:image/svg+xml;base64,", h)

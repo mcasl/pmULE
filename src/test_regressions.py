@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import pandas as pd
 
+from requiere_latex import requiere_pdflatex
 from pmule import ProjectGraph, PredecessorTable
 
 PREDS = {
@@ -247,6 +248,7 @@ class TestBug11_DistantLinkageMatrixAPI(unittest.TestCase):
         self.assertFalse(D.loc["A", "H"])
         self.assertEqual(D.dtypes.unique().tolist(), [np.dtype(bool)])
 
+    @requiere_pdflatex
     def test_display_variants_exist(self):
         pt = PredecessorTable.from_dict_of_sets(PREDS)
         self.assertTrue(hasattr(pt.display_immediate_linkage_matrix(), "data"))

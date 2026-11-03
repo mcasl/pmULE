@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import pandas as pd
 
+from requiere_latex import requiere_pdflatex
 import pmule
 from pmule import ProjectGraph, PredecessorTable, EarnedValue
 
@@ -501,6 +502,7 @@ class TestDisplayHelpers(unittest.TestCase):
         self.assertTrue(hasattr(st, "data"))
         self.assertEqual(st.data.shape, (6, 8))
 
+    @requiere_pdflatex
     def test_display_linkage_matrices(self):
         pt = PredecessorTable.from_dict_of_sets(PREDS)
         self.assertTrue(hasattr(pt.display_immediate_linkage_matrix(), "data"))
