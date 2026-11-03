@@ -4264,7 +4264,12 @@ class ProjectGraph:
         modo = _rs_modo()
         if not hasattr(_rs, "ackoff") or modo == "0":
             return None
-        if modo == "auto" and len(path_matrix.index) < _UMBRAL_RUTAS_ACKOFF:
+        def n_rutas():
+            if path_matrix is not None:
+                return len(path_matrix.index)
+            csr0 = self._rutas_csr()
+            return len(csr0[1]) - 1 if csr0 is not None else len(self.path_matrix(dummies=False).index)
+        if modo == "auto" and n_rutas() < _UMBRAL_RUTAS_ACKOFF:
             return None
         try:
             names = list(activity_names)
@@ -4294,15 +4299,37 @@ class ProjectGraph:
                 return [vals[ptr[k]:ptr[k + 1]] for k in range(len(ptr) - 1)]
             return [sorted(col[a] for a in r) for r in self._rutas_canonicas().values()]
 
+        def csr_ordenado():
+            """Rutas en CSR con las actividades de cada ruta ordenadas por columna (mismo orden que ``indices_de_rutas``)."""
+            csr = self._rutas_csr()
+            col = {a: j for j, a in enumerate(names)}
+            if csr is None or not all(a in col for a in csr[0]):
+                return None
+            nombres_rs, indptr, indices = csr
+            mapa = np.array([col[a] for a in nombres_rs], dtype=np.int64)
+            filas = np.repeat(np.arange(len(indptr) - 1, dtype=np.int64), np.diff(indptr))
+            ancho = len(names)
+            return indptr, np.sort(filas * ancho + mapa[indices]) % ancho
+
+        d_i, a_i, c_f = dur.astype(np.int64).tolist(), ava.astype(np.int64).tolist(), cos.tolist()
+        if hasattr(_rs, "ackoff_csr"):
+            try:
+                csr_o = self._cache_rutas(("rutas_csr_idx", tuple(names)), csr_ordenado)
+            except KeyError:
+                csr_o = None
+            if csr_o is not None:
+                cortes, _, _ = _rs.ackoff_csr(csr_o[0], csr_o[1], d_i, a_i, c_f, int(reduction))
+                return [sorted(names[i] for i in c) for c in cortes]
         try:
             rutas = self._cache_rutas(("rutas_idx", tuple(names)), indices_de_rutas)
         except KeyError:
             rutas = None
+        if path_matrix is None:
+            path_matrix = self.path_matrix(dummies=False)
         if rutas is None or len(rutas) != len(path_matrix.index):
             M = path_matrix.reindex(columns=names, fill_value=0).to_numpy()
             rutas = [np.flatnonzero(fila == 1).astype(np.uint32).tolist() for fila in M]
-        cortes, _, _ = _rs.ackoff(rutas, dur.astype(np.int64).tolist(), ava.astype(np.int64).tolist(),
-                                  cos.tolist(), int(reduction))
+        cortes, _, _ = _rs.ackoff(rutas, d_i, a_i, c_f, int(reduction))
         return [sorted(names[i] for i in c) for c in cortes]
 
     def ackoff_mincut(self, durations, min_durations, costs, reduction=100, report=False):
@@ -4398,11 +4425,18 @@ class ProjectGraph:
         # print("Periods available for reduction:")
         # print(periods_available)
         # Data preparation
-        path_matrix = self.path_matrix(dummies=False)
-        path_names = path_matrix.index
         activity_names = self.actual_activities
-        rs_best = self._ackoff_rs(path_matrix, durations, periods_available.where(~inf_mask, 0), costs, activity_names, reduction)
+        if tabla or report:
+            path_matrix = self.path_matrix(dummies=False)
+            rs_best = self._ackoff_rs(path_matrix, durations, periods_available.where(~inf_mask, 0), costs, activity_names, reduction)
+        else:
+            # sin tabla no hace falta la matriz R (DataFrame de pandas): las rutas van a Rust en CSR
+            path_matrix = None
+            rs_best = self._ackoff_rs(None, durations, periods_available.where(~inf_mask, 0), costs, activity_names, reduction)
         con_tabla = tabla or report or rs_best is None
+        if path_matrix is None and con_tabla:
+            path_matrix = self.path_matrix(dummies=False)
+        path_names = path_matrix.index if path_matrix is not None else None
         step = 0
         best_option = dict()
         if con_tabla:

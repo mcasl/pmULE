@@ -377,11 +377,44 @@ fn ackoff_py(
     Ok((r.best, r.dur, r.avail))
 }
 
+/// Igual que `ackoff`, pero con las rutas en CSR (`indptr` de longitud R+1 e `indices` con las actividades de cada
+/// ruta, en el orden en que deben considerarse). Evita construir en Python la lista de listas.
+#[pyfunction]
+#[pyo3(name = "ackoff_csr")]
+fn ackoff_csr_py<'py>(
+    py: Python<'py>,
+    indptr: PyReadonlyArray1<'py, i64>,
+    indices: PyReadonlyArray1<'py, i64>,
+    dur: Vec<i64>,
+    avail: Vec<i64>,
+    cost: Vec<f64>,
+    reduction: usize,
+) -> PyResult<(Vec<Vec<u32>>, Vec<i64>, Vec<i64>)> {
+    if dur.len() != avail.len() || dur.len() != cost.len() {
+        return Err(PyValueError::new_err("dur, avail y cost deben tener la misma longitud"));
+    }
+    let ptr = indptr.as_slice()?;
+    let idx = indices.as_slice()?;
+    if ptr.is_empty() || ptr[0] != 0 || ptr.windows(2).any(|w| w[1] < w[0]) || ptr[ptr.len() - 1] as usize != idx.len() {
+        return Err(PyValueError::new_err("indptr no es un CSR válido"));
+    }
+    if idx.iter().any(|&a| a < 0 || a as usize >= dur.len()) {
+        return Err(PyValueError::new_err("índice de actividad fuera de rango"));
+    }
+    if cost.iter().any(|c| c.is_nan() || *c < 0.0) {
+        return Err(PyValueError::new_err("los costes deben ser >= 0 (inf permitido)"));
+    }
+    let routes: Vec<Vec<u32>> = ptr.windows(2).map(|w| idx[w[0] as usize..w[1] as usize].iter().map(|&a| a as u32).collect()).collect();
+    let r = py.detach(|| ackoff::ackoff(&routes, &dur, &avail, &cost, reduction));
+    Ok((r.best, r.dur, r.avail))
+}
+
 #[pymodule]
 fn pmule_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Project>()?;
     m.add_function(wrap_pyfunction!(simplify_ops, m)?)?;
     m.add_function(wrap_pyfunction!(ackoff_py, m)?)?;
+    m.add_function(wrap_pyfunction!(ackoff_csr_py, m)?)?;
     m.add_function(wrap_pyfunction!(fondahl, m)?)?;
     Ok(())
 }
