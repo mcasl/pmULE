@@ -1309,8 +1309,10 @@ class ProjectGraph:
         }
         return result
 
-    def path_matrix(self, dummies=True):
-        """Matriz de rutas R (rutas × actividades). ``dummies=False`` da la R' canónica (sin ficticias, cadenas maximales del grafo de Roy)."""
+    def _matriz_R_np(self, dummies=True):
+        """Matriz de rutas R como ``(M, rutas, actividades)``: ``M`` es un ndarray int64 de solo lectura (rutas × actividades),
+        ``rutas`` los nombres ``Route_k`` y ``actividades`` las columnas. Sin pandas: es lo que usa el cálculo interno;
+        :meth:`path_matrix` la envuelve en un DataFrame para el usuario. En caché mientras no cambie el grafo."""
         def construye():
             if not dummies:
                 csr = self._rutas_csr()
@@ -1323,14 +1325,23 @@ class ProjectGraph:
                         R = len(indptr) - 1
                         M = np.zeros((R, len(activities)), dtype=np.int64)
                         M[np.repeat(np.arange(R), np.diff(indptr)), mapa[indices]] = 1
-                        return pd.DataFrame(M, index=[f"Route_{k + 1}" for k in range(R)], columns=activities)
+                        M.flags.writeable = False
+                        return M, [f"Route_{k + 1}" for k in range(R)], activities
             paths = self.paths(dummies=dummies)
             activities = list(self.activities if dummies else self.actual_activities)
             col = {a: j for j, a in enumerate(activities)}
             M = np.zeros((len(paths), len(activities)), dtype=np.int64)
             for i, path in enumerate(paths.values()):
                 M[i, [col[a] for a in path]] = 1
-            return pd.DataFrame(M, index=list(paths), columns=activities)
+            M.flags.writeable = False
+            return M, list(paths), activities
+        return self._cache_rutas(("matriz_np", bool(dummies)), construye)
+
+    def path_matrix(self, dummies=True):
+        """Matriz de rutas R (rutas × actividades). ``dummies=False`` da la R' canónica (sin ficticias, cadenas maximales del grafo de Roy)."""
+        def construye():
+            M, rutas, activities = self._matriz_R_np(dummies)
+            return pd.DataFrame(M.copy(), index=rutas, columns=activities)
         return self._cache_rutas(("matriz", bool(dummies)), construye).copy()
 
     def path_matrix_SVD(self, dummies=True, compute_uv=True):
@@ -1808,18 +1819,14 @@ class ProjectGraph:
         result = {name: path for name, path in self.paths().items(
         ) if calculate_path_float(path, total_floats) == 0}
         """
-        rutas = self.path_matrix(dummies=False)
+        M, nombres, acts = self._matriz_R_np(dummies=False)
         dur = self._normalize_durations(durations, dummies=False)
-        duraciones_rutas = pd.Series(
-            rutas.values @ dur.reindex(rutas.columns).values, index=rutas.index
-        )
-        duracion_proyecto = duraciones_rutas.max()
-        result = {
-            name: list(rutas.columns[rutas.loc[name] == 1])
-            for name in rutas.index
-            if duraciones_rutas[name] == duracion_proyecto
+        largos = M @ dur.reindex(acts).to_numpy()
+        duracion_proyecto = largos.max()
+        return {
+            nombres[i]: [acts[j] for j in np.flatnonzero(M[i] == 1)]
+            for i in np.flatnonzero(largos == duracion_proyecto)
         }
-        return result
 
     def display_critical_path(self, durations):
         critical_path = self.critical_path(durations)
@@ -3914,8 +3921,7 @@ class ProjectGraph:
         límites en 0, 1, … unidades: duración y VAN), para decidir si compensa ampliar el recurso.
         """
         resource_labels = [resource_labels] if isinstance(resource_labels, str) else list(resource_labels)
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         bac = pd.Series(bac, dtype=float).reindex(acts)
         D = data[duration_label].reindex(acts).to_numpy(dtype=float)[None, :]
         B = bac.to_numpy()[None, :]
@@ -4038,8 +4044,7 @@ class ProjectGraph:
         sin ellos con Ackoff-Sasieni.  Devuelve un DataFrame indexado por periodos recortados con
         duración, coste de reducción acumulado, VAN y ganancia marginal; la fila de VAN máximo es el óptimo.
         """
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         bac = pd.Series(bac, dtype=float).reindex(acts)
         ucr = pd.Series(costs, dtype=float).reindex(data.index)
         ruta = self._ruta_crashing(data, duration_label, min_durations, costs, reduccion_max,
@@ -4074,8 +4079,7 @@ class ProjectGraph:
         Con números aleatorios comunes: se sortean las duraciones una vez y a cada réplica se le restan
         las reducciones que da Ackoff-Sasieni en cada paso (mínimo 1 y no menos que la duración tope).
         """
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         rng = np.random.default_rng(seed)
         D = np.zeros((n_samples, len(acts)))
         for j, a in enumerate(acts):
@@ -4105,8 +4109,7 @@ class ProjectGraph:
         clásicas: duración T_plan/SPI y coste BAC/CPI.  Se comparan con la duración y el coste que de
         verdad resultan.  Devuelve ``MonteCarloValorGanadoResult``.
         """
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         rng = np.random.default_rng(seed)
         plan = pd.Series(plan, dtype=float).reindex(acts)
         bac_s = pd.Series(bac, dtype=float).reindex(acts)
@@ -4205,8 +4208,7 @@ class ProjectGraph:
         T_plan/SPI; ``attrs`` guarda T_plan, T_real y BAC.  Con límite de recursos el SPI cae por debajo
         de 1 desde que se produce la primera espera, aunque nadie trabaje «peor».
         """
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         bac = pd.Series(bac, dtype=float).reindex(acts).to_numpy()
         D = data[duration_label].reindex(acts).to_numpy(dtype=float)
         ESp, EFp = self._calendarios_simulados(D[None, :], acts)
@@ -8114,9 +8116,8 @@ class ProjectGraph:
         # ── Simular (vectorizado) ──────────────────────────────────
         # T: (n_samples × n_act) muestras; R: (n_paths × n_act) rutas.
         # Longitudes de ruta P = T @ Rᵀ → (n_samples × n_paths); τ = max fila.
-        R_df = self.path_matrix(dummies=False)
-        R = R_df.values.astype(float)
-        acts = list(R_df.columns)
+        M_R, _, acts = self._matriz_R_np(dummies=False)
+        R = M_R.astype(float)
         unknown = sorted(set(distributions) - set(acts) - set(self.dummies))
         if unknown:
             import warnings
@@ -8221,8 +8222,7 @@ class ProjectGraph:
         MonteCarloVANResult
         """
         rng = np.random.default_rng(seed)
-        R_df = self.path_matrix(dummies=False)
-        acts = list(R_df.columns)
+        acts = list(self.actual_activities)
         bac = pd.Series(bac, dtype=float)
         falta = [a for a in acts if a not in bac.index]
         if falta:
