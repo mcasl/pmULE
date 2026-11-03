@@ -24,6 +24,7 @@ _UMBRAL_ACTIVIDADES_SGS = 0   # umbrales de «Rust sólo si es grande»: medidos
 _UMBRAL_ACTIVIDADES_FONDAHL = 0  # ya con 5 actividades (1,3-12x, y mismo resultado exacto), así que valen 0; se conservan por si
 _UMBRAL_ARCOS_SIMPLIFY = 0     # algún día hay que volver a ponerlos
 _UMBRAL_RUTAS_ACKOFF = 0
+_MAX_RUTAS_ACKOFF = 2e5      # con mas rutas criticas candidatas, ackoff(metodo='auto') usa el corte minimo (sin R)
 _RS_CACHE_PREDS: dict = {}
 START, FINISH = "start", "finish"   # nodos explícitos del grafo de Roy en las claves de ``lags`` (ver ProjectGraph.tau)
 
@@ -3561,14 +3562,20 @@ class ProjectGraph:
         dur0, mind, ucr, base, extra = m["dur0"], m["mind"], m["ucr"], m["base"], m["extra"]
         acts = list(orden)
 
-        def evaluar(red):
+        K_rec = len(etiquetas)
+        base_m = np.array([np.asarray(base[a], dtype=float) for a in acts], dtype=float).reshape(len(acts), K_rec)
+        extra_m = np.array([np.asarray(extra[a], dtype=float) for a in acts], dtype=float).reshape(len(acts), K_rec)
+        tope = np.asarray(m["maxlim"], dtype=float) + 1e-9
+
+        def evaluar(red, con_traza=True):
             dur = {a: dur0[a] - red[a] for a in acts}
-            dem = {a: base[a] + extra[a] * red[a] for a in acts}
-            if any(np.any(dem[a] > m["maxlim"] + 1e-9) for a in acts):
+            dem_m = base_m + extra_m * np.array([red[a] for a in acts], dtype=float)[:, None]
+            if (dem_m > tope).any():
                 return None
+            dem = {a: base[a] + extra[a] * red[a] for a in acts}
             try:
                 ini, fin, traza, _ = _planificar_paralelo(preds, orden, dur, dem, m["limite"],
-                                                          m["horizonte"], etiquetas)
+                                                          m["horizonte"], etiquetas, con_traza=con_traza)
             except ValueError:
                 return None
             return dict(T=max(fin.values(), default=0), ini=ini, fin=fin, traza=traza, dur=dur, dem=dem)
@@ -3609,7 +3616,7 @@ class ProjectGraph:
                 red2 = dict(red)
                 for a in cand:
                     red2[a] += 1
-                ev2 = evaluar(red2)
+                ev2 = evaluar(red2, con_traza=False)  # la traza sólo hace falta para el candidato elegido
                 if ev2 is None:
                     continue
                 evaluados += 1
@@ -3624,11 +3631,12 @@ class ProjectGraph:
                 motivo = "ninguna reducción de una unidad acorta el plazo con estos recursos"
                 break
             (coste_paso, _, _), cand, red, ev_nuevo = mejor
+            ev_nuevo = evaluar(red)  # de nuevo, ya con traza
             coste_acum += coste_paso
             try:
                 durs = pd.Series(ev["dur"])
                 _, mej, _, _ = self.ackoff(durs, pd.Series(mind, dtype=float), pd.Series(ucr, dtype=float),
-                                           reduction=1, report=False)
+                                           reduction=1, report=False, tabla=False)
                 libre = sorted(set(itertools.chain.from_iterable(mej.values())))
             except Exception:
                 libre = []
@@ -3909,7 +3917,8 @@ class ProjectGraph:
                                           mind, ucr, reduccion=reduccion_max, _traza=traza)
             T0c = traza[0][0]
         else:
-            _, cortes, _, _ = self.ackoff(d0, mind, ucr, reduction=int(reduccion_max), report=False)
+            _, cortes, _, _ = self.ackoff(d0, mind, ucr, reduction=int(reduccion_max), report=False,
+                                      tabla=False)
             acum = d0.copy()
         for r in range(1, int(reduccion_max) + 1):
             if con_rec:
@@ -4189,7 +4198,75 @@ class ProjectGraph:
                                   cos.tolist(), int(reduction))
         return [sorted(names[i] for i in c) for c in cortes]
 
-    def ackoff(self, durations, min_durations, costs, reduction=100, report=False):
+    def ackoff_mincut(self, durations, min_durations, costs, reduction=100, report=False):
+        """Ackoff-Sasieni paso a paso SIN construir ni enumerar las rutas (ni producto cartesiano).
+
+        Cada paso es un corte de vertices de coste minimo en la red critica (CPM + flujo maximo): mismo coste que el
+        conjunto de golpe de coste minimo de :meth:`ackoff` (los empates pueden resolverse con otra actividad),
+        pero con coste polinomico aunque el numero de rutas sea astronomico (verificado con 2.6e9 rutas: < 0.5 s por
+        instancia). Mismo retorno que :meth:`ackoff`: ``(None, cortes, duraciones, periodos_disponibles)``.
+
+        Las actividades con coste ``inf`` NO se acortan nunca (sus periodos disponibles se fijan a 0 en el resultado;
+        lo normal es que su duracion ya sea igual a la minima). Si alguna ruta critica solo contiene actividades no
+        acortables, el procedimiento se detiene. Exige duraciones, minimas y costes finitos enteros."""
+        durations = pd.Series(durations, dtype=float) if isinstance(durations, dict) else durations.astype(float)
+        min_durations = pd.Series(min_durations, dtype=float) if isinstance(min_durations, dict) else min_durations.astype(float)
+        costs = pd.Series(costs, dtype=float) if isinstance(costs, dict) else costs.astype(float)
+        acts = list(self.actual_activities)
+        try:
+            d = durations.reindex(acts).to_numpy(dtype=float)
+            m = min_durations.reindex(acts).to_numpy(dtype=float)
+            c = costs.reindex(acts).to_numpy(dtype=float)
+        except (KeyError, ValueError, TypeError):
+            raise ValueError("ackoff_mincut: faltan duraciones, minimas o costes de alguna actividad")
+        fin = np.isfinite(c)
+        if (not np.isfinite(d).all() or not np.isfinite(m).all() or np.isnan(c).any() or (c < 0).any()
+                or (d != np.floor(d)).any() or (m != np.floor(m)).any() or (c[fin] != np.floor(c[fin])).any()):
+            raise ValueError("ackoff_mincut exige duraciones, minimas y costes enteros (coste >= 0; inf = no acortable)")
+        dag = self._cache_rutas(("roydag",), self.roy_dag)
+        coo = dag.A.tocoo()
+        edges = [(dag.acts[u], dag.acts[v]) for u, v in zip(coo.row, coo.col)]
+        order = list(dag.acts)
+        preds = {a: [] for a in acts}
+        for u, v in edges:
+            preds[v].append(u)
+        rank = {a: i for i, a in enumerate(acts)}
+        dd = {a: int(x) for a, x in zip(acts, d)}
+        cc = dict(zip(acts, c.tolist()))
+        avail = {a: int(x - y) for a, x, y in zip(acts, d, m)}
+        for a in acts:
+            if not math.isfinite(cc[a]):
+                avail[a] = 0                      # inf: no se acorta
+        best_option = {}
+        for step in range(int(reduction)):
+            cut = _corte_critico_ackoff(order, preds, dd, avail, cc, rank)
+            if cut is None:
+                if report:
+                    print("No more paths can be reduced.")
+                break
+            best_option[step] = cut
+            if report:
+                print(f"Step: {step},\t Best option: {cut}, \t Cost: {sum(cc[a] for a in cut)}")
+            for a in cut:
+                dd[a] -= 1
+                avail[a] -= 1
+        return None, best_option, pd.Series(dd, dtype=float).reindex(durations.index), pd.Series(avail, dtype=float).reindex(durations.index)
+
+    def ackoff(self, durations, min_durations, costs, reduction=100, report=False, tabla=True, metodo="rutas"):
+        """Ackoff-Sasieni paso a paso. Devuelve ``(tabla, cortes, duraciones, periodos_disponibles)``.
+
+        ``tabla=False`` omite la tabla con estilo (``tabla`` devuelta es ``None``) cuando los cortes salen de Rust y no
+        hay ``report``: los cortes y las duraciones son idénticos y el coste cae a lo que tarda el núcleo (en la
+        tabla se iba más de la mitad del tiempo, sobre todo en el ``Styler`` de pandas).
+
+        Las actividades con coste ``inf`` no se acortan nunca (sus periodos disponibles se fijan a 0); si una ruta
+        crítica solo tiene actividades así, se detiene el procedimiento.
+
+        ``metodo``: ``"rutas"`` (por defecto; construye R′ y resuelve el conjunto de golpe), ``"mincut"``
+        (:meth:`ackoff_mincut`, sin rutas; ``tabla`` devuelta es ``None``) o ``"auto"`` (mincut si hay más de
+        ``_MAX_RUTAS_ACKOFF`` rutas)."""
+        if metodo not in ("rutas", "mincut", "auto"):
+            raise ValueError("metodo debe ser 'rutas', 'mincut' o 'auto'")
         def calculate_reduction_cost(activities, costs):
             return sum([costs[name] for name in set(activities)])
 
@@ -4204,7 +4281,13 @@ class ProjectGraph:
         if isinstance(costs, dict):
             costs = pd.Series(costs)
 
+        if metodo == "auto":
+            metodo = "mincut" if self._cache_rutas(("roydag",), self.roy_dag).n_paths > _MAX_RUTAS_ACKOFF else "rutas"
+        if metodo == "mincut":
+            return self.ackoff_mincut(durations, min_durations, costs, reduction=reduction, report=report)
         periods_available = durations - min_durations
+        # coste inf = no acortable: sin periodos disponibles
+        periods_available = periods_available.where(~np.isinf(costs.reindex(periods_available.index).astype(float)), 0)
         # print(80*"-")
         # print("Periods available for reduction:")
         # print(periods_available)
@@ -4212,18 +4295,16 @@ class ProjectGraph:
         path_matrix = self.path_matrix(dummies=False)
         path_names = path_matrix.index
         activity_names = self.actual_activities
-        result = path_matrix.copy()
-
-        result.replace(0, np.nan, inplace=True)
-        result = result.multiply(costs.astype(float), axis="columns")
-        step = 0
-        result.loc[:, step] = path_matrix @ durations
-        result.loc[step, :] = periods_available
-        # print(80*"-")
-        # print("Result initial:")
-        # print(result)
-        best_option = dict()
         rs_best = self._ackoff_rs(path_matrix, durations, periods_available, costs, activity_names, reduction)
+        con_tabla = tabla or report or rs_best is None
+        step = 0
+        best_option = dict()
+        if con_tabla:
+            result = path_matrix.copy()
+            result.replace(0, np.nan, inplace=True)
+            result = result.multiply(costs.astype(float), axis="columns")
+            result.loc[:, step] = path_matrix @ durations
+            result.loc[step, :] = periods_available
         while step < reduction:
             if rs_best is not None:
                 if step >= len(rs_best):
@@ -4284,9 +4365,13 @@ class ProjectGraph:
                 periods_available[activity] -= 1
                 durations[activity] -= 1
 
-            result.loc[step + 1, activity_names] = periods_available
-            result.loc[path_names, step + 1] = path_matrix @ durations
+            if con_tabla:
+                result.loc[step + 1, activity_names] = periods_available
+                result.loc[path_names, step + 1] = path_matrix @ durations
             step += 1
+
+        if not con_tabla:
+            return None, best_option, durations, periods_available
 
         idx = pd.IndexSlice
         filas_steps = idx[range(step + 1), :]
@@ -8116,17 +8201,19 @@ def _matriz_limite(vectores, ancho):
     return lim
 
 
-def _planificar_paralelo(preds, orden, dur, dem, limite, horizonte, etiquetas, ls=None):
+def _planificar_paralelo(preds, orden, dur, dem, limite, horizonte, etiquetas, ls=None, con_traza=True):
     """Planificador en paralelo, sin interrupciones, con varios recursos.
 
     ``dur``: {actividad: int}; ``dem``: {actividad: array K}; ``limite``: K × ancho
     (ancho ≥ horizonte + max duración + 1).  Prioridad: menor ``ls`` (por defecto el
     del CPM sin recursos), menor duración, nombre.  Devuelve (inicio, fin, traza, carga)
     con ``traza`` = lista de (periodo, actividad, 'empieza'|'espera', recursos que bloquean).
+    ``con_traza=False`` permite devolver ``traza=[]`` (con Rust no se construye; en Python puro se ignora):
+    inicio, fin y carga no cambian.
     """
     K = limite.shape[0]
     if len(orden) >= _UMBRAL_ACTIVIDADES_SGS or _rs_modo() == "force":
-        r = _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls)
+        r = _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls, con_traza)
         if r is not None:
             return r
     if ls is None:
@@ -8160,7 +8247,7 @@ def _planificar_paralelo(preds, orden, dur, dem, limite, horizonte, etiquetas, l
     return inicio, fin, traza, carga
 
 
-def _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls):
+def _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas, ls, con_traza=True):
     """Versión en Rust de ``_planificar_paralelo`` (mismas decisiones, traza y carga). Devuelve ``None`` si no se puede usar
     (Rust desactivado o entradas fuera de lo que admite) y entonces se planifica en Python."""
     if _rs_modo() == "0" or limite.shape[0] > 64 or set(preds) != set(orden):
@@ -8174,11 +8261,11 @@ def _planificar_paralelo_rs(preds, orden, dur, dem, limite, horizonte, etiquetas
     d = np.array([dur[a] for a in nombres], dtype=np.int64)
     dm = np.array([np.asarray(dem[a], dtype=float) for a in nombres], dtype=float).reshape(len(nombres), K)
     lsv = None if ls is None else np.array([ls[a] for a in nombres], dtype=np.int64)
-    r = P.sgs_parallel(d, dm, np.ascontiguousarray(limite, dtype=float), int(horizonte), True, lsv)
+    r = P.sgs_parallel(d, dm, np.ascontiguousarray(limite, dtype=float), int(horizonte), bool(con_traza), lsv)
     inicio = {nombres[i]: int(r["start"][i]) for i in r["order"]}
     fin = {nombres[i]: int(r["fin"][i]) for i in r["order"]}
-    traza = [(p, nombres[a], "empieza" if e else "espera", ", ".join(etiquetas[k] for k in range(K) if m >> k & 1))
-             for p, a, e, m in r["trace"]]
+    traza = ([(p, nombres[a], "empieza" if e else "espera", ", ".join(etiquetas[k] for k in range(K) if m >> k & 1))
+              for p, a, e, m in r["trace"]] if con_traza else [])
     return inicio, fin, traza, r["carga"]
 
 
@@ -9191,6 +9278,51 @@ def _ls_inplace(succ, T, tau, LS, row):
             np.minimum(LS[s[0]], LS[s[1]], out=row)
             for q in s[2:]: np.minimum(row, LS[q], out=row)
             np.subtract(row, T[i], out=LS[i])
+
+
+def _cpm_ackoff(order, preds, d):
+    """CPM sobre un DAG de actividades en nodo (O(n+m)): ES, EF, LS, duracion total y sucesoras."""
+    es, ef = {}, {}
+    for v in order:
+        es[v] = max((ef[u] for u in preds[v]), default=0)
+        ef[v] = es[v] + d[v]
+    tau = max(ef.values())
+    succs = {v: [] for v in order}
+    for v in order:
+        for u in preds[v]:
+            succs[u].append(v)
+    ls = {}
+    for v in reversed(order):
+        ls[v] = min((ls[w] for w in succs[v]), default=tau) - d[v]
+    return es, ef, ls, tau, succs
+
+
+def _corte_critico_ackoff(order, preds, d, avail, cost, rank):
+    """Corte de vertices de coste minimo sobre la red critica (flujo maximo con nodos partidos): el conjunto de
+    actividades que acorta un periodo todas las rutas criticas al menor coste. Una actividad es acortable si le quedan
+    periodos y su coste es finito (``inf`` = nunca se acorta). Empates: peso = coste*(n*n+1) + rango, de modo que el
+    rango (suma <= n(n-1)/2 < n*n+1) nunca compensa una unidad de coste. ``None`` si alguna ruta critica no tiene
+    ninguna actividad acortable."""
+    es, ef, ls, tau, succs = _cpm_ackoff(order, preds, d)
+    crit = {v for v in order if ls[v] == es[v]}
+    n = len(order)
+    ok = {v: avail[v] > 0 and math.isfinite(cost[v]) for v in order}
+    w = {v: int(cost[v]) * (n * n + 1) + rank[v] for v in order if ok[v]}
+    big = sum(w.values()) + 1
+    G = nx.DiGraph()
+    for v in crit:
+        G.add_edge((v, "in"), (v, "out"), capacity=w[v] if ok[v] else big)
+        if not preds[v]:
+            G.add_edge("S", (v, "in"), capacity=big)
+        if not succs[v]:
+            G.add_edge((v, "out"), "T", capacity=big)
+        for u in preds[v]:
+            if u in crit and ef[u] == es[v]:
+                G.add_edge((u, "out"), (v, "in"), capacity=big)
+    val, (S, _) = nx.minimum_cut(G, "S", "T")
+    if val >= big:
+        return None
+    return sorted(v for v in crit if (v, "in") in S and (v, "out") not in S)
 
 
 class RoyDAG:
