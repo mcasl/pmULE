@@ -2015,25 +2015,32 @@ class ProjectGraph:
                 columns=["start", "duration"],
                 dtype="int64",
             )
-        gantt = pd.DataFrame("", index=actividades_con_duracion, columns=periodos, dtype=object)
-
+        # Cálculo en numpy/listas (sin .loc celda a celda); el DataFrame se crea una sola vez al final.
+        n_per = len(periodos)
+        fila_de = {a: i for i, a in enumerate(actividades_con_duracion)}
+        celdas = np.full((len(actividades_con_duracion), n_per), "", dtype=object)
+        serie_dur = my_data.loc[:, duration_label]
+        dur_de = serie_dur.to_dict()
+        recurso_de = my_data[resource_label].to_dict()
+        temprano_de = tempranos.to_dict()
+        inicio_fin = {}
         for edge in self.pert_graph.edges:
             activity_name = self.pert_graph.edges[edge]["activity"]
             if activity_name[0] == "@":
                 continue
-            duracion_tarea = my_data.loc[:, duration_label].get(activity_name, 0)
+            duracion_tarea = dur_de.get(activity_name, 0)
             if duracion_tarea != 0:
-                comienzo_tarea = tempranos[edge[0]]
-                gantt.loc[
-                    activity_name,
-                    (comienzo_tarea + 1) : (comienzo_tarea + duracion_tarea),
-                ] = my_data.loc[activity_name, resource_label]
-                if tikz:
-                    gantt_data.loc[activity_name, ["start"]] = comienzo_tarea
-                    gantt_data.loc[activity_name, ["duration"]] = duracion_tarea
-                    gantt_data.loc[activity_name, ["resource"]] = my_data.loc[
-                        activity_name, resource_label
-                    ]
+                comienzo_tarea = temprano_de[edge[0]]
+                i_fila = fila_de[activity_name]
+                # columnas con etiqueta (c+1)..(c+d) -> posiciones c..c+d-1, recortadas al horizonte
+                celdas[i_fila, comienzo_tarea:min(comienzo_tarea + duracion_tarea, n_per)] = recurso_de[activity_name]
+                inicio_fin[activity_name] = (comienzo_tarea, duracion_tarea, recurso_de[activity_name])
+        gantt = pd.DataFrame(celdas, index=actividades_con_duracion, columns=periodos, dtype=object)
+        if tikz:
+            for activity_name, (comienzo_tarea, duracion_tarea, rec) in inicio_fin.items():
+                gantt_data.loc[activity_name, ["start"]] = comienzo_tarea
+                gantt_data.loc[activity_name, ["duration"]] = duracion_tarea
+                gantt_data.loc[activity_name, ["resource"]] = rec
 
         def color_gantt(val):
             background = "white" if val == "" else "sandybrown"
