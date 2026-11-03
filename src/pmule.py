@@ -310,7 +310,8 @@ def fondahl_construct(immediate_predecessors: dict) -> tuple:
                 queue.append(b)
 
     # --- node counter --------------------------------------------------------
-    _next_node = iter(range(10_000))
+    from itertools import count as _count
+    _next_node = _count()       # sin tope: un proyecto grande necesita más de 10 000 nudos
     SOURCE = next(_next_node)   # node 0
     SINK = next(_next_node)     # node 1
 
