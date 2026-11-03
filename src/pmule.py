@@ -4192,8 +4192,17 @@ class ProjectGraph:
             return None
         if fin.any() and cos[fin].max() > 2**50:
             return None
-        M = path_matrix.reindex(columns=names, fill_value=0).to_numpy()
-        rutas = [np.flatnonzero(fila == 1).astype(np.uint32).tolist() for fila in M]
+        def indices_de_rutas():
+            col = {a: j for j, a in enumerate(names)}
+            return [sorted(col[a] for a in r) for r in self._rutas_canonicas().values()]
+
+        try:
+            rutas = self._cache_rutas(("rutas_idx", tuple(names)), indices_de_rutas)
+        except KeyError:
+            rutas = None
+        if rutas is None or len(rutas) != len(path_matrix.index):
+            M = path_matrix.reindex(columns=names, fill_value=0).to_numpy()
+            rutas = [np.flatnonzero(fila == 1).astype(np.uint32).tolist() for fila in M]
         cortes, _, _ = _rs.ackoff(rutas, dur.astype(np.int64).tolist(), ava.astype(np.int64).tolist(),
                                   cos.tolist(), int(reduction))
         return [sorted(names[i] for i in c) for c in cortes]
