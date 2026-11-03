@@ -324,6 +324,21 @@ impl Project {
         let (t, s) = py.detach(|| sgs::sgs_batch(&self.dag, ds, m, &dem_topo, k, ls, w, horizon, &self.dag.orig)).map_err(verr)?;
         Ok((PyArray1::from_vec(py, t), PyArray1::from_vec(py, s).reshape([n, m])?))
     }
+    /// Candidatos de un paso de crashing con recursos: dur0 (n,) int64; red (C, n) int64 (reducciones acumuladas);
+    /// base y extra (n, K) f64; tope (K,); limit (K, W); horizon. Devuelve (duracion con recursos (C,), factible (C,)).
+    fn sgs_candidates<'py>(&self, py: Python<'py>, dur0: PyReadonlyArray1<'py, i64>, red: PyReadonlyArray2<'py, i64>, base: PyReadonlyArray2<'py, f64>,
+                           extra: PyReadonlyArray2<'py, f64>, tope: PyReadonlyArray1<'py, f64>, limit: PyReadonlyArray2<'py, f64>, horizon: i64)
+        -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<bool>>)> {
+        let n = self.dag.n; self.check_len(dur0.shape()[0], "dur0")?;
+        let c = red.shape()[0]; if red.shape()[1] != n { return Err(verr("red debe ser (C, n)")); }
+        let k = base.shape()[1];
+        if base.shape()[0] != n || extra.shape() != base.shape() || limit.shape()[0] != k || tope.shape()[0] != k { return Err(verr("base y extra deben ser (n, K), tope (K,) y limit (K, W)")); }
+        if k > 64 { return Err(verr("maximo 64 recursos")); }
+        let w = limit.shape()[1];
+        let (d0, rd, bs, ex, tp, lm) = (dur0.as_slice()?, red.as_slice()?, base.as_slice()?, extra.as_slice()?, tope.as_slice()?, limit.as_slice()?);
+        let (t, ok) = py.detach(|| sgs::sgs_candidates(&self.dag, d0, c, rd, bs, ex, k, tp, lm, w, horizon, &self.dag.orig));
+        Ok((PyArray1::from_vec(py, t), PyArray1::from_vec(py, ok)))
+    }
 }
 
 /// Operaciones aceptadas por `_simplify_local`: [(0 contraer | 1 eliminar, u, v)] con nudos 0..nn.

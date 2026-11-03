@@ -1230,17 +1230,29 @@ class ProjectGraph:
             cache[1][clave] = calcula()
         return cache[1][clave]
 
+    def _rutas_csr(self):
+        """Rutas canónicas en CSR desde Rust: ``(nombres, indptr, indices)`` (``indices`` son posiciones en ``nombres``;
+        mismo orden de rutas que :meth:`_rutas_canonicas_py`) o ``None`` si hay que usar Python: Rust desactivado, pocas
+        rutas en modo automático, grafo con ciclos o demasiadas rutas. En caché mientras no cambie el grafo."""
+        def calcula():
+            try:
+                P = self._rs_project()
+                if P is None:
+                    return None
+                nombres = list(P.names())
+                indptr, indices = P.routes()
+            except (ValueError, RuntimeError, AttributeError):
+                return None
+            return nombres, np.asarray(indptr, dtype=np.int64), np.asarray(indices, dtype=np.int64)
+        return self._cache_rutas("csr_rs", calcula)
+
     def _rutas_canonicas_rs(self):
         """Rutas canónicas con ``pmule_rs.Project.routes`` (mismo orden que :meth:`_rutas_canonicas_py`) o ``None`` si
         hay que usar Python: Rust desactivado, pocas rutas en modo automático, grafo con ciclos o demasiadas rutas."""
-        try:
-            P = self._rs_project()
-            if P is None:
-                return None
-            nombres = P.names()
-            indptr, indices = P.routes()
-        except (ValueError, RuntimeError, AttributeError):
+        csr = self._rutas_csr()
+        if csr is None:
             return None
+        nombres, indptr, indices = csr
         ind, ptr = indices.tolist(), indptr.tolist()
         return {f"Route_{k + 1}": [nombres[i] for i in ind[ptr[k]:ptr[k + 1]]] for k in range(len(ptr) - 1)}
 
@@ -1300,6 +1312,18 @@ class ProjectGraph:
     def path_matrix(self, dummies=True):
         """Matriz de rutas R (rutas × actividades). ``dummies=False`` da la R' canónica (sin ficticias, cadenas maximales del grafo de Roy)."""
         def construye():
+            if not dummies:
+                csr = self._rutas_csr()
+                if csr is not None:
+                    nombres, indptr, indices = csr
+                    activities = list(self.actual_activities)
+                    col = {a: j for j, a in enumerate(activities)}
+                    if all(a in col for a in nombres):
+                        mapa = np.array([col[a] for a in nombres], dtype=np.int64)
+                        R = len(indptr) - 1
+                        M = np.zeros((R, len(activities)), dtype=np.int64)
+                        M[np.repeat(np.arange(R), np.diff(indptr)), mapa[indices]] = 1
+                        return pd.DataFrame(M, index=[f"Route_{k + 1}" for k in range(R)], columns=activities)
             paths = self.paths(dummies=dummies)
             activities = list(self.activities if dummies else self.actual_activities)
             col = {a: j for j, a in enumerate(activities)}
@@ -4259,6 +4283,15 @@ class ProjectGraph:
             return None
         def indices_de_rutas():
             col = {a: j for j, a in enumerate(names)}
+            csr = self._rutas_csr()
+            if csr is not None and all(a in col for a in csr[0]):
+                nombres_rs, indptr, indices = csr
+                mapa = np.array([col[a] for a in nombres_rs], dtype=np.int64)
+                filas = np.repeat(np.arange(len(indptr) - 1), np.diff(indptr))
+                ancho = len(names)
+                vals = (np.sort(filas * ancho + mapa[indices]) % ancho).tolist()   # ordena cada ruta por columna con una sola clave
+                ptr = indptr.tolist()
+                return [vals[ptr[k]:ptr[k + 1]] for k in range(len(ptr) - 1)]
             return [sorted(col[a] for a in r) for r in self._rutas_canonicas().values()]
 
         try:

@@ -92,3 +92,27 @@ pub fn sgs_batch(g: &Dag, d: &[i64], m: usize, dem: &[f64], k: usize, limit: &[f
     if let Some(e) = err.into_inner().unwrap() { return Err(e); }
     Ok((tmk, starts))
 }
+
+/// Candidatos de un paso de `crashing_recursos`: `red` (c x n, indices ORIGINALES) son las reducciones acumuladas de cada
+/// candidato; duracion = dur0 - red y demanda = base + extra * red (n x k, originales). Un candidato es infactible si alguna
+/// demanda supera `tope` (k) o el planificador no cabe en el horizonte. Devuelve (duracion con recursos, factible) por
+/// candidato, calculados en paralelo con la misma rutina que `sgs_parallel` (prioridad por LS del CPM sin recursos).
+pub fn sgs_candidates(g: &Dag, dur0: &[i64], c: usize, red: &[i64], base: &[f64], extra: &[f64], k: usize, tope: &[f64],
+                      limit: &[f64], width: usize, horizon: i64, rank: &[u32]) -> (Vec<i64>, Vec<bool>) {
+    let n = g.n;
+    let res: Vec<(i64, bool)> = (0..c).into_par_iter().map(|r| {
+        let mut dur = vec![0i64; n]; let mut dem = vec![0f64; n * k];
+        for i in 0..n {
+            let o = g.orig[i] as usize; let rd = red[r * n + o];
+            dur[i] = dur0[o] - rd;
+            let rf = rd as f64;
+            for j in 0..k { dem[i * k + j] = base[o * k + j] + extra[o * k + j] * rf; }
+        }
+        if (0..n * k).any(|x| dem[x] > tope[x % k]) { return (0, false); }
+        match sgs_parallel(g, &dur, &dem, k, limit, width, horizon, rank, None, false) {
+            Ok(s) => (s.fin.iter().copied().max().unwrap_or(0), true),
+            Err(_) => (0, false),
+        }
+    }).collect();
+    (res.iter().map(|x| x.0).collect(), res.iter().map(|x| x.1).collect())
+}
