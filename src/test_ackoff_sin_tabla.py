@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import pandas as pd
 
+import pmule
 from pmule import PredecessorTable
 from test_rust_acelerador import con, tabla_aleatoria
 
@@ -44,7 +45,7 @@ class AckoffSinTabla(unittest.TestCase):
                 for n, red in ((8, 4), (15, 8), (25, 6)):
                     with self.subTest(modo=modo, seed=seed, n=n):
                         t0 = self.comparar(modo, n, seed, red)
-                        if modo == "force":
+                        if modo == "force" and getattr(pmule, "_rs", None) is not None:
                             self.assertIsNone(t0)  # con Rust y sin report no se construye la tabla
 
     def test_sin_rust_la_tabla_se_construye_igualmente(self):
