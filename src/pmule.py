@@ -405,6 +405,116 @@ def _simplify_legacy(project: "ProjectGraph") -> "ProjectGraph":
     return project
 
 
+def _simplify_rs_activo(n_arcos: int) -> bool:
+    """¿Se simplifica con ``pmule_rs.simplify_ops``? (Rust disponible y, en modo auto, grafo con arcos suficientes)."""
+    modo = _rs_modo()
+    return hasattr(_rs, "simplify_ops") and (modo == "force" or (modo == "auto" and n_arcos >= _UMBRAL_ARCOS_SIMPLIFY))
+
+
+def _orden_topologico_nx(nodos, succ):
+    """Mismo orden que ``nx.topological_sort`` (generaciones de Kahn; dentro de una generación, por descubrimiento) sobre
+    un grafo dado como lista de nudos y ``succ`` ({nudo: {sucesor: datos}})."""
+    grado = dict.fromkeys(nodos, 0)
+    for u in nodos:
+        for v in succ[u]:
+            grado[v] += 1
+    generacion = [n for n in nodos if grado[n] == 0]
+    orden = []
+    while generacion:
+        orden.extend(generacion)
+        siguiente = []
+        for u in generacion:
+            for v in succ[u]:
+                grado[v] -= 1
+                if grado[v] == 0:
+                    siguiente.append(v)
+        generacion = siguiente
+    if len(orden) != len(nodos):
+        raise ValueError("el grafo tiene ciclos")
+    return orden
+
+
+def _predecesores_de(nodos, succ):
+    """``pred`` como lo deja ``nx.relabel_nodes(copy=True)``: para cada nudo, sus predecesores en el orden en que
+    aparecen los arcos al recorrer ``succ`` (por nudo de origen y, dentro de él, por sucesor)."""
+    pred = {n: {} for n in nodos}
+    for u in nodos:
+        for v, d in succ[u].items():
+            pred[v][u] = d
+    return pred
+
+
+def _digraph_en_bloque(nodos, succ, pred):
+    """``nx.DiGraph`` cuyo contenido es exactamente ``succ``/``pred`` (sin pasar por ``add_edge``, que es lo que cuesta)."""
+    G = nx.DiGraph()
+    G._node = {n: {} for n in nodos}
+    G._adj = G._succ = succ
+    G._pred = pred
+    return G
+
+
+def _fondahl_en_bloque(nodos, arcos_reales, arcos_ficticios, simplificar):
+    """Grafo de flechas de Fondahl sin networkx: el relabel por orden topológico, la simplificación (reproduciendo
+    ``nx.contracted_nodes`` / ``remove_edge`` sobre diccionarios) y el relabel final se hacen con diccionarios, y el
+    ``nx.DiGraph`` se crea una sola vez, en bloque. Mismos nudos, arcos y orden que ``create_project_fondahl`` con
+    networkx (no conserva el atributo ``contraction`` que añade ``contracted_nodes``, que nadie usa)."""
+    succ = {n: {} for n in nodos}
+    for tail, head, act in arcos_reales:
+        succ[tail][head] = {"activity": act}
+    for tail, head in arcos_ficticios:
+        d = succ[tail].get(head)
+        if d is None:
+            succ[tail][head] = {"activity": f"@{tail}→{head}"}
+        else:
+            d["activity"] = f"@{tail}→{head}"
+
+    def renombra(nodos, succ, nombres):
+        nuevos = [nombres[n] for n in nodos]
+        s = {}
+        for n, nn in zip(nodos, nuevos):
+            s[nn] = {nombres[v]: dict(d) for v, d in succ[n].items()}
+        return nuevos, s
+
+    orden = _orden_topologico_nx(nodos, succ)
+    nodos, succ = renombra(nodos, succ, {n: str(i + 1) for i, n in enumerate(orden)})
+    pred = _predecesores_de(nodos, succ)
+
+    if simplificar:
+        ix = {n: i for i, n in enumerate(nodos)}
+        arcos = [(ix[s], ix[t], d["activity"]) for s in nodos for t, d in succ[s].items()]
+        vivos = dict.fromkeys(nodos)
+        for tipo, a, b in _rs.simplify_ops(len(nodos), arcos):
+            u, v = nodos[a], nodos[b]
+            if tipo == 0:                       # nx.contracted_nodes(G, v, u, self_loops=False, copy=False)
+                remap = [(p, u, d) for p, d in pred[u].items()] + [(u, s, d) for s, d in succ[u].items()]
+                for s in succ[u]:               # remove_node(u)
+                    del pred[s][u]
+                for p in pred[u]:
+                    del succ[p][u]
+                del succ[u], pred[u], vivos[u]
+                for pw, px, d in remap:
+                    w = v if pw == u else pw
+                    x = v if px == u else px
+                    if {pw, px} == {u, v}:
+                        continue
+                    if x not in succ[w]:
+                        e = dict(d)
+                        succ[w][x] = e
+                        pred[x][w] = e
+            else:
+                del succ[u][v]
+                del pred[v][u]
+        nodos = list(vivos)
+
+    orden = _orden_topologico_nx(nodos, succ)
+    nodos, succ = renombra(nodos, succ, {n: str(i + 1) for i, n in enumerate(orden)})
+    for s in nodos:
+        for t, d in succ[s].items():
+            if d["activity"].startswith("@"):
+                d["activity"] = f"@{s}→{t}"
+    return _digraph_en_bloque(nodos, succ, _predecesores_de(nodos, succ))
+
+
 def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
     """Igual que ``_simplify_local`` pero con las decisiones tomadas en Rust (``pmule_rs.simplify_ops``).
     Rust devuelve las operaciones aceptadas, en el mismo orden; aquí se reproducen con las mismas llamadas de
@@ -919,6 +1029,11 @@ class PredecessorTable:
         """
         nodes, real_arcs, dummy_arcs = fondahl_construct(self.immediate_predecessor)
 
+        # Con Rust: relabel, simplificación y relabel final con diccionarios y un único nx.DiGraph al final
+        # (PMULE_RS=0 conserva el recorrido con networkx, que sirve de referencia en los tests).
+        if _rs_modo() != "0" and (not simplify or _simplify_rs_activo(len(real_arcs) + len(dummy_arcs))):
+            return ProjectGraph._adopta(_fondahl_en_bloque(nodes, real_arcs, dummy_arcs, simplify))
+
         G = nx.DiGraph()
         G.add_nodes_from(nodes)
         for tail, head, act_name in real_arcs:
@@ -1100,10 +1215,43 @@ class ProjectGraph:
         result_project = result_table.create_project(simplify=simplify)
         return result_project
 
+    def _huella(self):
+        """Huella del grafo (arcos y actividades): invalida las cachés de rutas si alguien modifica ``pert_graph``."""
+        return hash(frozenset(self.pert_graph.edges(data="activity")))
+
+    def _cache_rutas(self, clave, calcula):
+        """Resultado de ``calcula()`` en caché mientras no cambie el grafo; ``clave`` distingue las variantes."""
+        huella = self._huella()
+        cache = self.__dict__.get("_rutas_cache")
+        if cache is None or cache[0] != huella:
+            cache = self.__dict__["_rutas_cache"] = (huella, {})
+        if clave not in cache[1]:
+            cache[1][clave] = calcula()
+        return cache[1][clave]
+
+    def _rutas_canonicas_rs(self):
+        """Rutas canónicas con ``pmule_rs.Project.routes`` (mismo orden que :meth:`_rutas_canonicas_py`) o ``None`` si
+        hay que usar Python: Rust desactivado, pocas rutas en modo automático, grafo con ciclos o demasiadas rutas."""
+        try:
+            P = self._rs_project()
+            if P is None:
+                return None
+            nombres = P.names()
+            indptr, indices = P.routes()
+        except (ValueError, RuntimeError, AttributeError):
+            return None
+        ind, ptr = indices.tolist(), indptr.tolist()
+        return {f"Route_{k + 1}": [nombres[i] for i in ind[ptr[k]:ptr[k + 1]]] for k in range(len(ptr) - 1)}
+
     def _rutas_canonicas(self):
         """Rutas de la matriz R' canónica (sin ficticias): caminos origen→sumidero del grafo de Roy reducido transitivamente,
         es decir, las cadenas maximales del orden parcial de precedencias. Dependen sólo de las precedencias, no de cómo se dibujó
-        el PERT. Salida ``{"Route_k": [actividades en el orden de la ruta]}`` ordenada lexicográficamente por nombres."""
+        el PERT. Salida ``{"Route_k": [actividades en el orden de la ruta]}`` ordenada lexicográficamente por nombres.
+        Se calcula una vez por grafo (caché con huella); cada llamada devuelve listas nuevas."""
+        rutas = self._cache_rutas("canonicas", lambda: self._rutas_canonicas_rs() or self._rutas_canonicas_py())
+        return {k: list(v) for k, v in rutas.items()}
+
+    def _rutas_canonicas_py(self):
         dag = self.roy_dag()
         acts, n = dag.acts, dag.n
         succ = [sorted(s, key=acts.__getitem__) for s in dag.succ]
@@ -1150,13 +1298,15 @@ class ProjectGraph:
 
     def path_matrix(self, dummies=True):
         """Matriz de rutas R (rutas × actividades). ``dummies=False`` da la R' canónica (sin ficticias, cadenas maximales del grafo de Roy)."""
-        paths = self.paths(dummies=dummies)
-        activities = self.activities if dummies else self.actual_activities
-        result = pd.DataFrame(0, index=activities, columns=paths.keys())
-
-        for path_name, path in paths.items():
-            result.loc[path, path_name] = 1
-        return result.T
+        def construye():
+            paths = self.paths(dummies=dummies)
+            activities = list(self.activities if dummies else self.actual_activities)
+            col = {a: j for j, a in enumerate(activities)}
+            M = np.zeros((len(paths), len(activities)), dtype=np.int64)
+            for i, path in enumerate(paths.values()):
+                M[i, [col[a] for a in path]] = 1
+            return pd.DataFrame(M, index=list(paths), columns=activities)
+        return self._cache_rutas(("matriz", bool(dummies)), construye).copy()
 
     def path_matrix_SVD(self, dummies=True, compute_uv=True):
         path_matrix = self.path_matrix(dummies=dummies)
@@ -3370,7 +3520,7 @@ class ProjectGraph:
     def crashing_recursos(self, data, duration_label, resource_labels, maximos,
                           min_durations, costs, objetivo=None, reduccion=None,
                           demanda_extra=None, max_pasos=200, combinaciones=2,
-                          dibujar=False):
+                          dibujar=False, _traza=None):
         """Reducción de la duración (crashing) de un proyecto con recursos limitados.
 
         Con límites de recursos, el camino crítico deja de ser lo que manda: la duración
@@ -3430,6 +3580,8 @@ class ProjectGraph:
             raise ValueError("Error: el proyecto no es factible con los límites de recursos indicados")
         T0 = ev["T"]
         coste_acum, filas, motivo = 0.0, [], "máximo de pasos"
+        if _traza is not None:  # estado tras cada paso: (duración, duraciones, coste acumulado)
+            _traza.append((T0, ev["dur"], 0.0))
         for paso in range(1, max_pasos + 1):
             T = ev["T"]
             if objetivo is not None and T <= objetivo:
@@ -3487,6 +3639,8 @@ class ProjectGraph:
                               candidatos_evaluados=evaluados, reducciones_sin_efecto=sin_mejora,
                               _cand=cand))
             ev = ev_nuevo
+            if _traza is not None:
+                _traza.append((ev["T"], ev["dur"], coste_acum))
         pasos = pd.DataFrame(filas)
         if len(pasos):
             pasos = pasos.drop(columns="_cand").set_index("paso")
@@ -3747,16 +3901,28 @@ class ProjectGraph:
               if con_rec else self.duration(d0))
         ruta = [(0, d0.copy(), 0.0, float(T0))]
         previo = float(T0)
+        # Ambos procedimientos son deterministas y paso a paso: el resultado con r periodos recortados es el
+        # prefijo de la ejecución con ``reduccion_max``. Se ejecuta una sola vez y se reproduce cada r.
+        if con_rec:
+            traza = []
+            self.copy().crashing_recursos(data, duration_label, resource_labels, maximos,
+                                          mind, ucr, reduccion=reduccion_max, _traza=traza)
+            T0c = traza[0][0]
+        else:
+            _, cortes, _, _ = self.ackoff(d0, mind, ucr, reduction=int(reduccion_max), report=False)
+            acum = d0.copy()
         for r in range(1, int(reduccion_max) + 1):
             if con_rec:
-                cr = self.copy().crashing_recursos(data, duration_label, resource_labels, maximos,
-                                                   mind, ucr, reduccion=r)
-                dur = cr.duraciones.astype(float)
-                coste = float(cr.coste_total)
-                T = float(cr.duracion_final)
+                # primer estado que alcanza T0 - r; si ninguno, el último (la ejecución se detuvo antes)
+                estado = next((e for e in traza if e[0] <= T0c - r), traza[-1])
+                dur = pd.Series(estado[1]).sort_index().astype(float)
+                coste = float(estado[2])
+                T = float(estado[0])
             else:
-                _, _, dur, _ = self.ackoff(d0, mind, ucr, reduction=r, report=False)
-                dur = pd.Series(dur, dtype=float).reindex(d0.index)
+                if r - 1 in cortes:
+                    for a in cortes[r - 1]:
+                        acum[a] -= 1
+                dur = acum.copy()
                 coste = float(((d0 - dur) * ucr.replace(np.inf, 0.0)).sum())
                 T = float(self.duration(dur))
             if T >= previo - 1e-9:
