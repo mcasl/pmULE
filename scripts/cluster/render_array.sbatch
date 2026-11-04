@@ -21,6 +21,10 @@ trap 'rm -rf "$WORK"' EXIT
 rsync -a --exclude '_freeze/' --exclude '.quarto/' --exclude '_cache/' \
       "$BASE/repo/notebooks" "$BASE/repo/src" "$WORK/"
 mkdir -p "$WORK/home" "$WORK/docs"
+# Caché de fotogramas TikZ compartida entre tareas y entre ejecuciones (HOME es temporal, así que
+# la de por defecto, ~/.cache/pmule/tikz, no sobrevive). La clave incluye la versión de LaTeX del contenedor.
+CACHE_TIKZ="${PMULE_TIKZ_CACHE_CLUSTER:-$BASE/cache_tikz}"
+mkdir -p "$CACHE_TIKZ"
 cp "$BASE/repo/scripts/html_extra.yml" "$WORK/html_extra.yml"
 
 nombre="$(basename "$nb" .ipynb)"
@@ -31,8 +35,8 @@ echo "[$(hostname)] $nb"
 # nodo no pueden chocar por los puertos TCP de localhost. Se reintenta por si
 # acaso falla algo transitorio.
 for intento in 1 2 3; do
-    if apptainer exec --cleanenv --containall --net --network none --bind "$WORK:$WORK" --pwd "$WORK" \
-        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl" \
+    if apptainer exec --cleanenv --containall --net --network none --bind "$WORK:$WORK" --bind "$CACHE_TIKZ:$CACHE_TIKZ" --pwd "$WORK" \
+        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl",PMULE_TIKZ_CACHE="$CACHE_TIKZ" \
         "$SIF" quarto render "$nb" --metadata-file "$WORK/html_extra.yml"; then
         break
     fi
