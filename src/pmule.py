@@ -2743,10 +2743,10 @@ class ProjectGraph:
                 display(Markdown(f"Acumulada: {acumulada}"))
                 se_programan = set(df.loc[acumulada <= current_max,:].index)
                 if report:
-                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {list(se_programan)}"))
+                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {[a for a in elegibles if a in se_programan]}"))
                 se_retrasan = set(elegibles) - se_programan
                 if report:
-                    display(Markdown(f"Periodo: {periodo}. Se desplazan: {list(se_retrasan)}"))
+                    display(Markdown(f"Periodo: {periodo}. Se desplazan: {[a for a in elegibles if a in se_retrasan]}"))
                 empezadas.loc[list(se_programan), 'Empezadas'] = True
                 """
                 acumulada = 0
@@ -2760,8 +2760,8 @@ class ProjectGraph:
                     else:
                         se_retrasan.add(actividad)
                 if report:
-                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {list(se_programan)}"))
-                    display(Markdown(f"Periodo: {periodo}. Se desplazan: {list(se_retrasan)}"))
+                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {[a for a in elegibles if a in se_programan]}"))
+                    display(Markdown(f"Periodo: {periodo}. Se desplazan: {[a for a in elegibles if a in se_retrasan]}"))
                 if se_programan == set():
                     if report:
                         display(Markdown(f"¡Atención! No se puede programar ninguna actividad en el periodo {periodo} con el máximo de recursos disponible ({current_max}). El proyecto no es factible con estos recursos."))
@@ -2782,7 +2782,7 @@ class ProjectGraph:
                 se_programan = set(df.loc[acumulada <= current_max,:].index)
                 empezadas.loc[list(se_programan), 'Empezadas'] = True
                 if report:
-                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {list(se_programan)}"))
+                    display(Markdown(f"Periodo: {periodo}. Total: {total}. Se programan: {[a for a in elegibles if a in se_programan]}"))
                 
             
             periodo += 1
