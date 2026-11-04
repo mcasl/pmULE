@@ -36,7 +36,7 @@ echo "[$(hostname)] $nb"
 # acaso falla algo transitorio.
 for intento in 1 2 3; do
     if apptainer exec --cleanenv --containall --net --network none --bind "$WORK:$WORK" --bind "$CACHE_TIKZ:$CACHE_TIKZ" --pwd "$WORK" \
-        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl",PMULE_TIKZ_CACHE="$CACHE_TIKZ" \
+        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl",PMULE_TIKZ_CACHE="$CACHE_TIKZ",PYTHONHASHSEED=0 \
         "$SIF" quarto render "$nb" --metadata-file "$WORK/html_extra.yml"; then
         break
     fi

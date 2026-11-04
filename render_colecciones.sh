@@ -12,6 +12,8 @@
 # (Sin bashismos: funciona también con `sh render_colecciones.sh`.)
 set -eu
 cd "$(dirname "$0")"
+# Orden de los conjuntos de cadenas reproducible entre ejecuciones (mismo HTML al re-renderizar)
+export PYTHONHASHSEED=0
 
 if [ -z "${VIRTUAL_ENV:-}" ] && [ -f ".venv/bin/activate" ]; then
     # shellcheck disable=SC1091

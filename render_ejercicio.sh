@@ -23,6 +23,8 @@ if [[ -z "${VIRTUAL_ENV:-}" && -f ".venv/bin/activate" ]]; then
     # shellcheck disable=SC1091
     source .venv/bin/activate
 fi
+# Orden de los conjuntos de cadenas reproducible entre ejecuciones (mismo HTML al re-renderizar)
+export PYTHONHASHSEED=0
 export QUARTO_PYTHON="${QUARTO_PYTHON:-$(command -v python3)}"
 
 # El .ipynb no se versiona: se genera (o actualiza) desde el .py
