@@ -2,6 +2,8 @@
 //! Devuelve la LISTA DE OPERACIONES aceptadas (contraer u en v / eliminar el arco u->v), en el mismo orden que
 //! Python; Python las reproduce con las mismas llamadas de networkx, de modo que el grafo final (orden de nodos y
 //! arcos incluido) es identico. Ver el docstring de `_simplify_local` para la idea (conjuntos A(n) como bitsets).
+//! Con `sin_atajos` el conjunto de cada nudo es D(n) (ultima actividad real de algun camino): un arco real aporta
+//! solo su propio bit, no el conjunto de su cola; el resto del algoritmo es el mismo (ver `or_edge`).
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
@@ -18,10 +20,14 @@ struct S {
     alive_n: Vec<bool>,
     pos: Vec<u32>,
     a: Vec<Vec<u64>>,
+    /// modo `sin_atajos`: D(n) en lugar de A(n)
+    d: bool,
 }
 
-fn or_edge(acc: &mut [u64], src: &[u64], e: &Edge) {
-    for (x, y) in acc.iter_mut().zip(src) { *x |= *y; }
+/// Aporte del arco `e` a su cabeza, dado el conjunto `src` de su cola. En modo A, `src` mas la actividad si es real;
+/// en modo D (`d`), un arco real aporta solo su actividad y una ficticia, `src`.
+fn or_edge(acc: &mut [u64], src: &[u64], e: &Edge, d: bool) {
+    if !(d && e.real) { for (x, y) in acc.iter_mut().zip(src) { *x |= *y; } }
     if e.real { acc[(e.bit >> 6) as usize] |= 1u64 << (e.bit & 63); }
 }
 
@@ -73,7 +79,7 @@ impl S {
                 let s = ed.h;
                 let mut val = match new.get(&s) { Some(x) => x.clone(), None => self.a[s as usize].clone() };
                 let antes_ptr = val.clone();
-                or_edge(&mut val, &vn, ed);
+                or_edge(&mut val, &vn, ed, self.d);
                 if val != antes_ptr {
                     if !new.contains_key(&s) { heap.push(Reverse((self.pos[s as usize], s))); }
                     new.insert(s, val);
@@ -166,7 +172,7 @@ impl S {
                 let ed = &self.e[id as usize];
                 if ed.t == u && n == v { continue; }
                 let base = match new.get(&ed.t) { Some(x) => x, None => &self.a[ed.t as usize] };
-                or_edge(&mut val, base, ed);
+                or_edge(&mut val, base, ed, self.d);
             }
             if val == self.a[n as usize] { continue; }
             if self.real_out[n as usize] > 0 { return false; }
@@ -185,13 +191,13 @@ impl S {
 }
 
 /// `edges`: (cola, cabeza, nombre) en cualquier orden; nudos 0..nn. Devuelve [(0 = contraer u en v | 1 = eliminar u->v, u, v)].
-pub fn simplify_ops(nn: usize, edges: &[(u32, u32, String)]) -> Result<Vec<(u8, u32, u32)>, String> {
+pub fn simplify_ops(nn: usize, edges: &[(u32, u32, String)], sin_atajos: bool) -> Result<Vec<(u8, u32, u32)>, String> {
     let mut reales: Vec<&str> = edges.iter().filter(|e| !e.2.starts_with('@')).map(|e| e.2.as_str()).collect();
     reales.sort_unstable();
     let bit_de: HashMap<&str, u32> = reales.iter().enumerate().map(|(i, &s)| (s, i as u32)).collect();
     let w = (reales.len() + 63) / 64 + 1;
     let mut s = S { w, e: Vec::with_capacity(edges.len()), name: Vec::with_capacity(edges.len()), map: HashMap::with_capacity(edges.len()),
-        out: vec![Vec::new(); nn], inn: vec![Vec::new(); nn], real_out: vec![0; nn], alive_n: vec![true; nn], pos: vec![0; nn], a: vec![vec![0u64; w]; nn] };
+        out: vec![Vec::new(); nn], inn: vec![Vec::new(); nn], real_out: vec![0; nn], alive_n: vec![true; nn], pos: vec![0; nn], a: vec![vec![0u64; w]; nn], d: sin_atajos };
     for (t, h, nombre) in edges {
         let real = !nombre.starts_with('@');
         let id = s.e.len() as u32;
@@ -208,7 +214,7 @@ pub fn simplify_ops(nn: usize, edges: &[(u32, u32, String)]) -> Result<Vec<(u8, 
         let mut acc = vec![0u64; w];
         for &id in &s.inn[n as usize] {
             let ed = &s.e[id as usize];
-            or_edge(&mut acc, &s.a[ed.t as usize], ed);
+            or_edge(&mut acc, &s.a[ed.t as usize], ed, s.d);
         }
         s.a[n as usize] = acc;
     }

@@ -407,10 +407,23 @@ def _simplify_legacy(project: "ProjectGraph") -> "ProjectGraph":
     return project
 
 
-def _simplify_rs_activo(n_arcos: int) -> bool:
-    """¿Se simplifica con ``pmule_rs.simplify_ops``? (Rust disponible y, en modo auto, grafo con arcos suficientes)."""
+def _rs_soporta_sin_atajos() -> bool:
+    """¿La rueda instalada de ``pmule_rs`` conoce el modo ``sin_atajos`` de ``simplify_ops``? (una rueda antigua no)."""
+    f = getattr(_rs, "simplify_ops", None)
+    return f is not None and "sin_atajos" in (getattr(f, "__text_signature__", "") or "")
+
+
+def _simplify_rs_activo(n_arcos: int, sin_atajos: bool = False) -> bool:
+    """¿Se simplifica con ``pmule_rs.simplify_ops``? (Rust disponible y, en modo auto, grafo con arcos suficientes;
+    con ``sin_atajos``, además, una rueda que lo soporte: si no, se usa Python)."""
     modo = _rs_modo()
-    return hasattr(_rs, "simplify_ops") and (modo == "force" or (modo == "auto" and n_arcos >= _UMBRAL_ARCOS_SIMPLIFY))
+    return (hasattr(_rs, "simplify_ops") and (not sin_atajos or _rs_soporta_sin_atajos())
+            and (modo == "force" or (modo == "auto" and n_arcos >= _UMBRAL_ARCOS_SIMPLIFY)))
+
+
+def _rs_simplify_ops(n_nudos, arcos, sin_atajos=False):
+    """``pmule_rs.simplify_ops``; el argumento ``sin_atajos`` sólo se pasa si se pide (así una rueda antigua sigue valiendo)."""
+    return _rs.simplify_ops(n_nudos, arcos, True) if sin_atajos else _rs.simplify_ops(n_nudos, arcos)
 
 
 def _orden_topologico_nx(nodos, succ):
@@ -455,7 +468,7 @@ def _digraph_en_bloque(nodos, succ, pred):
     return G
 
 
-def _fondahl_en_bloque(nodos, arcos_reales, arcos_ficticios, simplificar):
+def _fondahl_en_bloque(nodos, arcos_reales, arcos_ficticios, simplificar, sin_atajos=False):
     """Grafo de flechas de Fondahl sin networkx: el relabel por orden topológico, la simplificación (reproduciendo
     ``nx.contracted_nodes`` / ``remove_edge`` sobre diccionarios) y el relabel final se hacen con diccionarios, y el
     ``nx.DiGraph`` se crea una sola vez, en bloque. Mismos nudos, arcos y orden que ``create_project_fondahl`` con
@@ -485,7 +498,7 @@ def _fondahl_en_bloque(nodos, arcos_reales, arcos_ficticios, simplificar):
         ix = {n: i for i, n in enumerate(nodos)}
         arcos = [(ix[s], ix[t], d["activity"]) for s in nodos for t, d in succ[s].items()]
         vivos = dict.fromkeys(nodos)
-        for tipo, a, b in _rs.simplify_ops(len(nodos), arcos):
+        for tipo, a, b in _rs_simplify_ops(len(nodos), arcos, sin_atajos):
             u, v = nodos[a], nodos[b]
             if tipo == 0:                       # nx.contracted_nodes(G, v, u, self_loops=False, copy=False)
                 remap = [(p, u, d) for p, d in pred[u].items()] + [(u, s, d) for s, d in succ[u].items()]
@@ -517,7 +530,7 @@ def _fondahl_en_bloque(nodos, arcos_reales, arcos_ficticios, simplificar):
     return _digraph_en_bloque(nodos, succ, _predecesores_de(nodos, succ))
 
 
-def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
+def _simplify_local_rs(project: "ProjectGraph", sin_atajos: bool = False) -> "ProjectGraph":
     """Igual que ``_simplify_local`` pero con las decisiones tomadas en Rust (``pmule_rs.simplify_ops``).
     Rust devuelve las operaciones aceptadas, en el mismo orden; aquí se reproducen con las mismas llamadas de
     networkx, así que el grafo resultante (nudos, arcos y su orden) es idéntico al de Python."""
@@ -525,7 +538,7 @@ def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
     nudos = list(G.nodes)
     ix = {n: i for i, n in enumerate(nudos)}
     arcos = [(ix[s], ix[t], d) for s, t, d in G.edges(data="activity")]
-    for tipo, u, v in _rs.simplify_ops(len(nudos), arcos):
+    for tipo, u, v in _rs_simplify_ops(len(nudos), arcos, sin_atajos):
         u, v = nudos[u], nudos[v]
         if tipo == 0:
             nx.contracted_nodes(G, v, u, self_loops=False, copy=False)
@@ -534,7 +547,7 @@ def _simplify_local_rs(project: "ProjectGraph") -> "ProjectGraph":
     return ProjectGraph._adopta(G)
 
 
-def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
+def _simplify_local(project: "ProjectGraph", sin_atajos: bool = False) -> "ProjectGraph":
     """Elimina o contrae ficticias redundantes con comprobaciones LOCALES.
 
     Toma exactamente las mismas decisiones, en el mismo orden, que
@@ -603,10 +616,23 @@ def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
     El problema de mínimo número de ficticias es NP-duro: esto es un voraz
     que llega a un mínimo local y su resultado depende del orden (por eso se
     respeta el orden alfabético de la versión antigua).
+
+    Modo ``sin_atajos`` (opcional; por defecto, el comportamiento de siempre)
+    --------------------------------------------------------------------
+    A(n) sólo asegura que se conservan las precedencias (cierre transitivo):
+    la simplificación puede crear caminos del PERT que saltan una actividad
+    (``a → … → b`` con ``a`` predecesora de ``b`` sólo de forma transitiva),
+    es decir, filas de R que no son cadenas maximales del grafo de Roy
+    reducido. Con ``sin_atajos=True`` el conjunto de cada nudo es D(n) =
+    actividades reales que son la ÚLTIMA real de algún camino hasta n (un arco
+    real aporta sólo su propia actividad, no A(cola)); el resto del algoritmo
+    es idéntico. Exigir que D no cambie en los nudos de los que sale una
+    actividad real conserva, para cada una, sus predecesoras inmediatas, así
+    que R coincide con R' (sin filas atajo). Parte de un grafo sin atajos
+    (el de Fondahl lo es) y lo mantiene; suele dejar alguna ficticia más.
     """
-    modo = _rs_modo()
-    if hasattr(_rs, "simplify_ops") and (modo == "force" or (modo == "auto" and project.pert_graph.number_of_edges() >= _UMBRAL_ARCOS_SIMPLIFY)):
-        return _simplify_local_rs(project)
+    if _simplify_rs_activo(project.pert_graph.number_of_edges(), sin_atajos):
+        return _simplify_local_rs(project, sin_atajos)
 
     import heapq
 
@@ -620,8 +646,10 @@ def _simplify_local(project: "ProjectGraph") -> "ProjectGraph":
     bit = {name: 1 << i for i, name in enumerate(real)}   # ficticias → 0
 
     def contribution(p, n, a_p) -> int:
-        """Lo que el arco (p → n) aporta a A(n), si A(p) vale a_p."""
-        return a_p | bit.get(G.edges[p, n]["activity"], 0)
+        """Lo que el arco (p → n) aporta a A(n), si A(p) vale a_p. Con ``sin_atajos`` (D en lugar de A), un arco real
+        aporta sólo su propia actividad."""
+        b = bit.get(G.edges[p, n]["activity"], 0)
+        return b if (sin_atajos and b) else a_p | b
 
     def has_real_out(n) -> bool:
         return any(not is_dummy_name(d) for _, _, d in G.out_edges(n, data="activity"))
@@ -996,7 +1024,7 @@ class PredecessorTable:
             return ProjectGraph(pert_graph)
         return ProjectGraph(pert_graph).simplify()
 
-    def create_project(self, simplify=True):
+    def create_project(self, simplify=True, sin_atajos=False):
         """Build a PERT graph — delegates to create_project_fondahl (default).
 
         Fondahl's direct construction never creates redundant dummies in the
@@ -1007,10 +1035,12 @@ class PredecessorTable:
         ----------
         simplify : bool, default True
             Remove/contract redundant dummies with ``_simplify_local``.
+        sin_atajos : bool, default False
+            Simplify without creating "shortcut" paths (see ``create_project_fondahl``).
         """
-        return self.create_project_fondahl(simplify=simplify)
+        return self.create_project_fondahl(simplify=simplify, sin_atajos=sin_atajos)
 
-    def create_project_fondahl(self, simplify=True):
+    def create_project_fondahl(self, simplify=True, sin_atajos=False):
         """Build a PERT graph using the Fondahl/Elmaghraby direct construction.
 
         Unlike the Roy+simplify approach this method never creates redundant
@@ -1028,13 +1058,18 @@ class PredecessorTable:
         ----------
         simplify : bool, default True
             Remove/contract redundant dummies with ``_simplify_local``.
+        sin_atajos : bool, default False
+            Only with ``simplify``. By default the simplification keeps every precedence but may leave PERT paths
+            that skip an activity (rows of R that are not maximal chains of the reduced Roy graph, i.e. not rows
+            of R'). With ``sin_atajos=True`` it only accepts operations that keep each activity's *immediate*
+            predecessors, so the PERT has no such paths (R equals R'), usually at the price of a few more dummies.
         """
         nodes, real_arcs, dummy_arcs = fondahl_construct(self.immediate_predecessor)
 
         # Con Rust: relabel, simplificación y relabel final con diccionarios y un único nx.DiGraph al final
         # (PMULE_RS=0 conserva el recorrido con networkx, que sirve de referencia en los tests).
-        if _rs_modo() != "0" and (not simplify or _simplify_rs_activo(len(real_arcs) + len(dummy_arcs))):
-            return ProjectGraph._adopta(_fondahl_en_bloque(nodes, real_arcs, dummy_arcs, simplify))
+        if _rs_modo() != "0" and (not simplify or _simplify_rs_activo(len(real_arcs) + len(dummy_arcs), sin_atajos)):
+            return ProjectGraph._adopta(_fondahl_en_bloque(nodes, real_arcs, dummy_arcs, simplify, sin_atajos))
 
         G = nx.DiGraph()
         G.add_nodes_from(nodes)
@@ -1055,7 +1090,7 @@ class PredecessorTable:
         project = ProjectGraph._adopta(G)
 
         if simplify:
-            project = _simplify_local(project)   # antes: _simplify_legacy(project)
+            project = _simplify_local(project, sin_atajos=sin_atajos)   # antes: _simplify_legacy(project)
 
         # Final relabeling to get clean sequential node labels after simplification.
         new_graph = nx.relabel_nodes(
@@ -1187,34 +1222,34 @@ class ProjectGraph:
     __hash__ = None  # mutable; la igualdad es estructural
 
     @staticmethod
-    def from_dict_of_strings(data: Dict[str, str], simplify=True):
+    def from_dict_of_strings(data: Dict[str, str], simplify=True, sin_atajos=False):
         # Simplify is for create_project to decide
         # whether or not to deliver a non-simplified project with plenty of dummies
         # The simplify for PredecessorTable is for reducing the data to the immediate_predecessor predecessors
         # I think it is better to assume that the data will always be reduced to the immediate_predecessor predecessors
         # and leave the simplify parameter for create_project
         result_table = PredecessorTable.from_dict_of_strings(data=data, simplify=True)
-        result_project = result_table.create_project(simplify=simplify)
+        result_project = result_table.create_project(simplify=simplify, sin_atajos=sin_atajos)
         return result_project
 
     @staticmethod
     def from_dict_of_sets(
-        data: Dict[str, Set[str]], simplify=True
+        data: Dict[str, Set[str]], simplify=True, sin_atajos=False
     ) -> "PredecessorTable":
         # for simplify see the reasons in from_dict_of_strings
         result_table = PredecessorTable.from_dict_of_sets(data=data, simplify=True)
-        result_project = result_table.create_project(simplify=simplify)
+        result_project = result_table.create_project(simplify=simplify, sin_atajos=sin_atajos)
         return result_project
 
     @staticmethod
     def from_dataframe_of_strings(
-        data: pd.DataFrame, activity: str, predecessor: str, simplify=True
+        data: pd.DataFrame, activity: str, predecessor: str, simplify=True, sin_atajos=False
     ) -> "PredecessorTable":
         # for simplify see the reasons in from_dict_of_strings
         result_table = PredecessorTable.from_dataframe_of_strings(
             data=data, activity=activity, predecessor=predecessor, simplify=simplify
         )
-        result_project = result_table.create_project(simplify=simplify)
+        result_project = result_table.create_project(simplify=simplify, sin_atajos=sin_atajos)
         return result_project
 
     def _huella(self):
@@ -5138,7 +5173,7 @@ class ProjectGraph:
     # ------------------------------------------------------------------
 
     @classmethod
-    def from_sm(cls, path) -> "ProjectGraph":
+    def from_sm(cls, path, sin_atajos=False) -> "ProjectGraph":
         """Construye un ProjectGraph desde un fichero .sm de PSPLIB.
 
         Sin dependencias externas (solo ``re`` y ``pathlib``).
@@ -5146,7 +5181,7 @@ class ProjectGraph:
         se guardan en ``project.pert_graph.graph``.
         """
         instance = PSPLIBInstance.read(path)
-        project = cls.from_dict_of_sets(instance.predecessors, simplify=True)
+        project = cls.from_dict_of_sets(instance.predecessors, simplify=True, sin_atajos=sin_atajos)
         project.pert_graph.graph.update({
             "horizon": instance.horizon,
             "mpm_time": instance.mpm_time,

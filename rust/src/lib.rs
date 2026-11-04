@@ -342,9 +342,11 @@ impl Project {
 }
 
 /// Operaciones aceptadas por `_simplify_local`: [(0 contraer | 1 eliminar, u, v)] con nudos 0..nn.
+/// `sin_atajos` (opcional, por defecto falso): no admite operaciones que creen caminos que saltan una actividad.
 #[pyfunction]
-fn simplify_ops(py: Python<'_>, nn: usize, edges: Vec<(u32, u32, String)>) -> PyResult<Vec<(u8, u32, u32)>> {
-    py.detach(|| simplify::simplify_ops(nn, &edges)).map_err(verr)
+#[pyo3(signature = (nn, edges, sin_atajos=false))]
+fn simplify_ops(py: Python<'_>, nn: usize, edges: Vec<(u32, u32, String)>, sin_atajos: bool) -> PyResult<Vec<(u8, u32, u32)>> {
+    py.detach(|| simplify::simplify_ops(nn, &edges, sin_atajos)).map_err(verr)
 }
 
 /// Fondahl/Elmaghraby: [(cola, cabeza, actividad)], [(cola, cabeza)] (ficticias) a partir de las predecesoras inmediatas.
