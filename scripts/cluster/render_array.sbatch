@@ -24,7 +24,11 @@ mkdir -p "$WORK/home" "$WORK/docs"
 # Caché de fotogramas TikZ compartida entre tareas y entre ejecuciones (HOME es temporal, así que
 # la de por defecto, ~/.cache/pmule/tikz, no sobrevive). La clave incluye la versión de LaTeX del contenedor.
 CACHE_TIKZ="${PMULE_TIKZ_CACHE_CLUSTER:-$BASE/cache_tikz}"
-mkdir -p "$CACHE_TIKZ"
+mkdir -p "$CACHE_TIKZ/nuevas"
+# Un único fichero SQLite de sólo lectura para las tareas; cada tarea escribe sus novedades en su propio
+# fichero (sin bloqueos sobre Ceph) y render_cluster.sh las fusiona al terminar.
+TIKZ_DB="$CACHE_TIKZ/tikz.sqlite"
+TIKZ_NUEVAS="$CACHE_TIKZ/nuevas/${SLURM_ARRAY_JOB_ID:-0}_${SLURM_ARRAY_TASK_ID:-0}.sqlite"
 cp "$BASE/repo/scripts/html_extra.yml" "$WORK/html_extra.yml"
 
 nombre="$(basename "$nb" .ipynb)"
@@ -36,7 +40,7 @@ echo "[$(hostname)] $nb"
 # acaso falla algo transitorio.
 for intento in 1 2 3; do
     if apptainer exec --cleanenv --containall --net --network none --bind "$WORK:$WORK" --bind "$CACHE_TIKZ:$CACHE_TIKZ" --pwd "$WORK" \
-        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl",PMULE_TIKZ_CACHE="$CACHE_TIKZ",PYTHONHASHSEED=0 \
+        --env HOME="$WORK/home",MPLCONFIGDIR="$WORK/home/.mpl",PMULE_TIKZ_CACHE="$TIKZ_DB",PMULE_TIKZ_NUEVAS="$TIKZ_NUEVAS",PYTHONHASHSEED=0 \
         "$SIF" quarto render "$nb" --metadata-file "$WORK/html_extra.yml"; then
         break
     fi

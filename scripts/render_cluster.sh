@@ -88,6 +88,8 @@ else
     estado=1
 fi
 echo "→ Tiempo en el clúster: $(( $(date +%s) - t0 )) s"
+# Fusiona en la caché TikZ (un fichero SQLite) las novedades de cada tarea
+ssh "$HOST" "python3 ~/$REMOTO/repo/scripts/cluster/fusiona_cache_tikz.py fusiona ~/pmule_render/cache_tikz/tikz.sqlite ~/pmule_render/cache_tikz/nuevas" || echo "(aviso: no se pudo fusionar la caché TikZ)"
 
 echo "→ rsync de vuelta"
 # Quarto genera un docs/index.html que redirige a un cuaderno: no se trae (el índice es docs/index.md)

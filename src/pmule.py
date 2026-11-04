@@ -10756,8 +10756,9 @@ def _jobs_tikz() -> int:
 
 
 def _cache_tikz():
-    """Carpeta de la caché de fotogramas compilados (``PMULE_TIKZ_CACHE``; ``0`` o vacío la desactiva).
-    Por defecto ``~/.cache/pmule/tikz``. Se puede borrar sin más."""
+    """Ruta de la caché de fotogramas compilados (``PMULE_TIKZ_CACHE``; ``0`` o vacío la desactiva).
+    Por defecto la carpeta ``~/.cache/pmule/tikz``; si la ruta termina en ``.sqlite`` es un único fichero
+    SQLite (ver :func:`_abre_cache_tikz`). Se puede borrar sin más."""
     import os
     from pathlib import Path
     d = os.environ.get("PMULE_TIKZ_CACHE")
@@ -10782,6 +10783,105 @@ def _version_latex() -> str:
     return " | ".join(v)
 
 
+class _CacheTikzDir:
+    """Caché de fotogramas TikZ: un ``<clave>.svg.gz`` por fotograma en una carpeta."""
+
+    def __init__(self, carpeta):
+        self.carpeta = carpeta
+
+    def lee(self, claves) -> dict:
+        import gzip
+        salida = {}
+        for k in claves:
+            try:
+                salida[k] = gzip.decompress((self.carpeta / f"{k}.svg.gz").read_bytes()).decode("utf-8")
+            except (OSError, EOFError, ValueError):
+                pass
+        return salida
+
+    def guarda(self, items: dict) -> None:
+        import gzip, os
+        try:
+            self.carpeta.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return
+        for k, svg in items.items():
+            try:                                  # escritura atómica: varios procesos pueden compartir la caché
+                tmp = self.carpeta / f".{k}.{os.getpid()}.tmp"
+                tmp.write_bytes(gzip.compress(svg.encode("utf-8"), 6))
+                os.replace(tmp, self.carpeta / f"{k}.svg.gz")
+            except OSError:
+                pass
+
+
+class _CacheTikzSqlite:
+    """Caché de fotogramas TikZ en un único fichero SQLite (``PMULE_TIKZ_CACHE=…/tikz.sqlite``).
+
+    Tabla ``fotogramas(clave, svg)``; el SVG va comprimido con gzip, como en la carpeta. Si se da
+    ``nuevas`` (``PMULE_TIKZ_NUEVAS``), las lecturas miran primero ese fichero y luego el principal,
+    y las escrituras van **sólo** a ``nuevas``: así muchas tareas pueden compartir un principal de solo
+    lectura (p. ej. en un sistema de ficheros en red, donde los bloqueos de SQLite no son fiables) y
+    ``scripts/cluster/fusiona_cache_tikz.py`` vuelca después las novedades al principal. El esquema
+    debe coincidir con el de ese script."""
+
+    TABLA = "CREATE TABLE IF NOT EXISTS fotogramas (clave TEXT PRIMARY KEY, svg BLOB NOT NULL) WITHOUT ROWID"
+
+    def __init__(self, fichero, nuevas=None):
+        from pathlib import Path
+        self.fichero = Path(fichero)
+        self.nuevas = Path(nuevas) if nuevas else None
+
+    def lee(self, claves) -> dict:
+        import gzip, sqlite3
+        pendientes = list(claves)
+        salida = {}
+        for ruta in (self.nuevas, self.fichero):
+            if ruta is None or not pendientes or not ruta.exists():
+                continue
+            try:
+                con = sqlite3.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+                try:
+                    for i in range(0, len(pendientes), 500):
+                        trozo = pendientes[i:i + 500]
+                        consulta = "SELECT clave, svg FROM fotogramas WHERE clave IN (%s)" % ",".join("?" * len(trozo))
+                        for k, blob in con.execute(consulta, trozo):
+                            try:
+                                salida[k] = gzip.decompress(blob).decode("utf-8")
+                            except (OSError, EOFError, ValueError):
+                                pass
+                finally:
+                    con.close()
+            except sqlite3.Error:
+                continue
+            pendientes = [k for k in pendientes if k not in salida]
+        return salida
+
+    def guarda(self, items: dict) -> None:
+        import gzip, sqlite3
+        destino = self.nuevas or self.fichero
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            con = sqlite3.connect(destino, timeout=60)
+            try:
+                con.execute(self.TABLA)
+                con.executemany("INSERT OR IGNORE INTO fotogramas VALUES (?, ?)",
+                                [(k, gzip.compress(svg.encode("utf-8"), 6)) for k, svg in items.items()])
+                con.commit()
+            finally:
+                con.close()
+        except (OSError, sqlite3.Error):
+            pass
+
+
+def _abre_cache_tikz(ruta):
+    """Almacén de la caché en ``ruta``: un fichero ``.sqlite``/``.db`` (ver :class:`_CacheTikzSqlite`) o,
+    si no, una carpeta con un ``.svg.gz`` por fotograma."""
+    import os
+    if ruta.suffix in (".sqlite", ".sqlite3", ".db"):
+        return _CacheTikzSqlite(ruta, os.environ.get("PMULE_TIKZ_NUEVAS") or None)
+    return _CacheTikzDir(ruta)
+
+
 def _svgs_de_tikz(codigos: list, librerias: str = "calc,arrows.meta", guardar: str = None,
                   plano: bool = False) -> list:
     """Compila una lista de ``tikzpicture`` (un fotograma cada uno) y devuelve un
@@ -10790,7 +10890,7 @@ def _svgs_de_tikz(codigos: list, librerias: str = "calc,arrows.meta", guardar: s
     El resultado de cada fotograma no depende de los demás (``standalone`` con ``multi=tikzpicture``
     recorta cada uno por separado), así que se puede acelerar sin cambiar ni un byte de la salida:
     - caché en disco por hash (preámbulo + versión de LaTeX + código): un fotograma ya compilado no se
-      vuelve a compilar (``PMULE_TIKZ_CACHE``, ver ``_cache_tikz``);
+      vuelve a compilar (``PMULE_TIKZ_CACHE``: carpeta o fichero ``.sqlite``, ver ``_cache_tikz``);
     - los que faltan se reparten en trozos de al menos 6 fotogramas que se compilan en paralelo
       (``PMULE_TIKZ_JOBS``, por defecto las CPU disponibles, como mucho 8).
     Con ``guardar`` se compila todo de una vez, como siempre (hace falta el PDF entero).
@@ -10806,13 +10906,8 @@ def _svgs_de_tikz(codigos: list, librerias: str = "calc,arrows.meta", guardar: s
     cache = _cache_tikz()
     base = (_preambulo_tikz(librerias, plano) + _version_latex()).encode("utf-8")
     claves = [hashlib.sha256(base + c.encode("utf-8")).hexdigest() for c in codigos]
-    svg_de = {}
-    if cache is not None:
-        for k in set(claves):
-            try:
-                svg_de[k] = gzip.decompress((cache / f"{k}.svg.gz").read_bytes()).decode("utf-8")
-            except (OSError, EOFError, ValueError):
-                pass
+    almacen = _abre_cache_tikz(cache) if cache is not None else None
+    svg_de = almacen.lee(set(claves)) if almacen is not None else {}
     faltan = {}                                   # clave -> código, sin repetidos y en orden
     for k, c in zip(claves, codigos):
         if k not in svg_de:
@@ -10829,17 +10924,13 @@ def _svgs_de_tikz(codigos: list, librerias: str = "calc,arrows.meta", guardar: s
         else:
             with ThreadPoolExecutor(len(partes)) as ex:
                 resultados = list(ex.map(compila, partes))
+        nuevos = {}
         for parte, svgs in zip(partes, resultados):
             for k, svg in zip(parte, svgs):
                 svg_de[k] = svg
-                if cache is not None:
-                    try:                          # escritura atómica: varios procesos pueden compartir la caché
-                        cache.mkdir(parents=True, exist_ok=True)
-                        tmp = cache / f".{k}.{os.getpid()}.tmp"
-                        tmp.write_bytes(gzip.compress(svg.encode("utf-8"), 6))
-                        os.replace(tmp, cache / f"{k}.svg.gz")
-                    except OSError:
-                        pass
+                nuevos[k] = svg
+        if almacen is not None:
+            almacen.guarda(nuevos)
     return [svg_de[k] for k in claves]
 
 
