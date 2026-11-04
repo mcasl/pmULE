@@ -1,0 +1,32 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  rapidos:
+    name: unitarios (${{ matrix.motor }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        motor: ["0", "force"]   # Python puro y acelerador Rust
+    env:
+      PMULE_RS: ${{ matrix.motor }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias del sistema (pygraphviz)
+        run: sudo apt-get update && sudo apt-get install -y graphviz libgraphviz-dev
+      - uses: astral-sh/setup-uv@v5
+      - name: Entorno
+        run: uv sync --frozen --group dev
+      - name: Compilar e instalar pmule_rs
+        if: matrix.motor == 'force'
+        run: |
+          uvx maturin build --release -m rust/Cargo.toml -o rust/dist
+          uv pip install --python .venv/bin/python --force-reinstall --no-deps rust/dist/*.whl
+      - name: Tests (sin cuadernos; los de LaTeX se saltan sin pdflatex)
+        working-directory: src
+        run: ../.venv/bin/python -m pytest . -q -p no:cacheprovider --ignore=tests_ejercicios
