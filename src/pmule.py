@@ -9351,8 +9351,7 @@ def make_Roy(linkage_matrix):
 # exponencial; y τ_k = ‖R_k t‖∞ es el CPM con duraciones proyectadas V_k V_kᵀ t.
 # Implementación única (25-10-2026): experiments/cluster_roy/implicit_svd.py del repo proyecto_rutas sólo re-exporta estos nombres.
 # ----------------------------------------------------------------------
-import scipy.sparse as _sp_impl
-from scipy.sparse.linalg import splu as _splu, LinearOperator as _LinearOperator, eigsh as _eigsh
+# scipy.sparse se importa dentro de los usos (≈0,3 s de import): RoyDAG.__init__ y _eigsh_robust.
 
 
 def _reduccion_transitiva_desde_ancestros(acts, ancestros):
@@ -9490,6 +9489,8 @@ class RoyDAG:
         pos = {old: new for new, old in enumerate(order)}
         self.acts = [acts[o] for o in order]; self.perm = np.array(order); self.n = n
         rows = [pos[ix[u]] for u, v in edges]; cols = [pos[ix[v]] for u, v in edges]
+        import scipy.sparse as _sp_impl
+        from scipy.sparse.linalg import splu as _splu
         self.A = _sp_impl.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))        # A[u,v]=1 si u->v (triangular superior)
         self.pred = [[] for _ in range(n)]
         for r, c in zip(rows, cols): self.pred[c].append(r)
@@ -9586,6 +9587,7 @@ class RoyDAG:
 def _eigsh_robust(op, n, kk, tol, rng):
     """eigsh 'LA'; si ARPACK falla (p. ej. 'no shifts could be applied', habitual con espectros casi nulos o muy degenerados)
     reintenta con mas vectores de Krylov y, en ultimo caso, diagonaliza el operador denso (n x n)."""
+    from scipy.sparse.linalg import LinearOperator as _LinearOperator, eigsh as _eigsh
     for ncv in (None, min(n - 1, max(4 * kk + 20, 40))):
         try:
             return _eigsh(_LinearOperator((n, n), matvec=op, matmat=op, dtype=float), k=kk, which="LA", tol=tol, ncv=ncv, v0=rng.normal(size=n))
