@@ -46,7 +46,7 @@ def estados_alumno(ficha: Ficha, respuestas: dict[str, str]) -> dict[str, str]:
             continue
         vistas: set[str] = set()
         for i, c in ficha.casillas.items():
-            if c.grupo != t["nombre"] or estados[i] != "ok":
+            if c.tabla != t["nombre"] or estados[i] != "ok":
                 continue
             clave = normaliza(respuestas.get(i, ""))
             if clave in vistas:

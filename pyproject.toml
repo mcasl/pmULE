@@ -32,6 +32,10 @@ dev = [
     "pyarrow>=26.0.0",
     "lxml>=6.1.3",
 ]
+examen = [
+    "opencv-python-headless>=4.9",
+    "pillow>=10",
+]
 lsp = [
     "jupyterlab-lsp>=5.0",
     "python-lsp-server[all]",  # Incluye pylsp-mypy, etc.

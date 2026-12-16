@@ -97,3 +97,9 @@ def test_dimensiones_incoherentes_fallan(tmp_path):
     texto = BASE.replace("ancho_cols_cm = [1.0, 1.5, 1.5]", "ancho_cols_cm = [1.0, 1.5]")
     with pytest.raises(FichaInvalida, match="ancho_cols_cm"):
         carga_ficha(escribe(tmp_path, texto))
+
+
+def test_grupo_de_correccion_por_omision_es_la_tabla_y_se_puede_cambiar(tmp_path):
+    assert carga_ficha(escribe(tmp_path, BASE)).casillas["t.A.1"].grupo == "t"
+    f = carga_ficha(escribe(tmp_path, BASE.replace('nombre = "t"\n', 'nombre = "t"\ngrupo = "g"\n')))
+    assert f.casillas["t.A.1"].grupo == "g"

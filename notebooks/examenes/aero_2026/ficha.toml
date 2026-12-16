@@ -59,6 +59,7 @@ esperado = [["9", "9", "9", "12", "12", "2", "2", "2", "2", "2"]]
 
 [[tabla]]
 nombre = "s1_1"
+grupo = "s1"
 titulo = "Apartados 1 a 3 · Valores sueltos"
 origen_cm = [0.5, 16.5]
 etiquetas_filas = false
@@ -72,6 +73,7 @@ esperado = [["10"]]
 
 [[tabla]]
 nombre = "s1_2"
+grupo = "s1"
 origen_cm = [5.0, 16.5]
 etiquetas_filas = false
 id_plantilla = "s1.{col}"
@@ -84,6 +86,7 @@ esperado = [["551"]]
 
 [[tabla]]
 nombre = "s1_3"
+grupo = "s1"
 origen_cm = [9.5, 16.5]
 etiquetas_filas = false
 id_plantilla = "s1.{col}"
@@ -96,6 +99,7 @@ esperado = [["8"]]
 
 [[tabla]]
 nombre = "s1_4"
+grupo = "s1"
 origen_cm = [14.0, 16.5]
 etiquetas_filas = false
 id_plantilla = "s1.{col}"
@@ -150,6 +154,7 @@ esperado = [["11,5", "8", "9,5", "9", "11", "11,5", "11", "8,5", "11", "12"]]
 
 [[tabla]]
 nombre = "s2_1"
+grupo = "s2"
 titulo = "Apartados 4 a 6 · Valores sueltos"
 origen_cm = [0.5, 26.0]
 etiquetas_filas = false
@@ -163,6 +168,7 @@ esperado = [["9,4"]]
 
 [[tabla]]
 nombre = "s2_2"
+grupo = "s2"
 origen_cm = [4.5, 26.0]
 etiquetas_filas = false
 id_plantilla = "s2.{col}"
@@ -175,6 +181,7 @@ esperado = [["9"]]
 
 [[tabla]]
 nombre = "s2_3"
+grupo = "s2"
 origen_cm = [8.5, 26.0]
 etiquetas_filas = false
 id_plantilla = "s2.{col}"
@@ -187,6 +194,7 @@ esperado = [["0,9"]]
 
 [[tabla]]
 nombre = "s2_4"
+grupo = "s2"
 origen_cm = [12.5, 26.0]
 etiquetas_filas = false
 id_plantilla = "s2.{col}"
@@ -199,6 +207,7 @@ esperado = [["0,9"]]
 
 [[tabla]]
 nombre = "s2_5"
+grupo = "s2"
 origen_cm = [16.5, 26.0]
 etiquetas_filas = false
 id_plantilla = "s2.{col}"

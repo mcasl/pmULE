@@ -25,6 +25,7 @@ class Casilla:
     alternativas: tuple[str, ...]
     grupo: str
     puntua: bool
+    tabla: str = ""                                 # tabla de la que sale la casilla
 
 
 @dataclass(frozen=True)
@@ -89,8 +90,9 @@ def _casillas_de_tabla(t: dict, origen_hoja: tuple[float, float]) -> list[Casill
                 caja_cm=(cx, cy, cx + ancho[j + off_c], cy + alto[i + off_f]),
                 esperado=valor if valor != "" else None,
                 alternativas=tuple(str(a) for a in alternativas.get(f"{fila}.{col}", ())),
-                grupo=nombre,
-                puntua=valor != ""))
+                grupo=t.get("grupo", nombre),
+                puntua=valor != "",
+                tabla=nombre))
     return salida
 
 
