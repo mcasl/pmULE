@@ -48,3 +48,12 @@ def test_normaliza():
     assert normaliza(" 9.40 ") == "9.4"
     assert normaliza("12,0") == "12"
     assert normaliza("-0") == "0"
+
+
+@pytest.mark.parametrize("escrito", ["", "_", "0"])
+def test_blanco_como_alternativa_equivale_a_cero(escrito):
+    assert estado_casilla(escrito, casilla("0", [""])) == "ok"
+
+
+def test_blanco_alternativo_no_acepta_otro_valor():
+    assert estado_casilla("3", casilla("0", [""])) == "mal"

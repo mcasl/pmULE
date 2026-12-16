@@ -1,0 +1,279 @@
+# Ficha del examen aero_2026 (Dirección de Proyectos, 14/12/2026).
+[examen]
+id = "aero_2026"
+titulo = "aero_2026"
+fecha = "14 / 12 / 2026"
+origen_hoja_cm = [0.245, 0.34]
+titulo_hoja = "HOJA DE RESPUESTAS: un número por casilla, con coma decimal y en semanas. Fuera de ellas no se corrige."
+titulo_hoja_solucion = "HOJA DE RESPUESTAS (SOLUCIÓN): valor correcto de cada casilla, con coma decimal y en semanas."
+titulo_hoja_pos_cm = [0.5, 4.0]
+
+[nota]
+escala = 10
+maximo = 12
+decimales = 1
+
+[[tabla]]
+nombre = "r1"
+titulo = "Apartado 1 · Fechas (semanas) y holgura total"
+origen_cm = [0.5, 5.0]
+esquina = "Actividad"
+cabecera_textos = ['Inicio\\temprano', 'Inicio\\tardío', 'Final\\temprano', 'Final\\tardío', 'Holgura\\total']
+ancho_cols_cm = [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
+alto_filas_cm = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+filas = ["A", "B", "C", "D", "E", "F", "G"]
+columnas = ["1", "2", "3", "4", "5"]
+esperado = [["0", "0", "3", "3", "0"], ["0", "1", "3", "4", "1"], ["3", "3", "6", "6", "0"], ["3", "4", "5", "6", "1"], ["3", "6", "5", "8", "3"], ["6", "6", "8", "8", "0"], ["8", "8", "10", "10", "0"]]
+
+[[tabla]]
+nombre = "r3"
+titulo = "Apartado 3 · Sumas de cuadrados ensayadas"
+origen_cm = [11.0, 5.0]
+esquina = "Actividad"
+cabecera_textos = ['Retraso\\0', 'Retraso\\1', 'Retraso\\2', 'Retraso\\3', 'Retraso\\elegido']
+ancho_cols_cm = [1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
+alto_filas_cm = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+filas = ["A", "B", "C", "D", "E", "F", "G"]
+columnas = ["1", "2", "3", "4", "5"]
+esperado = [["", "", "", "", "0"], ["551", "527", "", "", "1"], ["", "", "", "", "0"], ["427", "", "", "", "0"], ["527", "477", "427", "", "2"], ["", "", "", "", "0"], ["", "", "", "", "0"]]
+alternativas = { "D.1" = ["527", ""], "A.5" = [""], "C.5" = [""], "D.5" = [""], "F.5" = [""], "G.5" = [""], "B.5" = ["527"], "E.5" = ["427"] }
+
+[[tabla]]
+nombre = "cons"
+titulo = "Apartado 2 · Estado original (sin aplicar el algoritmo): consumo semanal de técnicos"
+origen_cm = [0.5, 13.5]
+esquina = "Semana"
+etiquetas_texto = ['Técnicos']
+id_plantilla = "cons.{col}"
+ancho_cols_cm = [2.0, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["t"]
+columnas = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+esperado = [["9", "9", "9", "12", "12", "2", "2", "2", "2", "2"]]
+
+[[tabla]]
+nombre = "s1_1"
+titulo = "Apartados 1 a 3 · Valores sueltos"
+origen_cm = [0.5, 16.5]
+etiquetas_filas = false
+id_plantilla = "s1.{col}"
+cabecera_textos = ['Duración mínima\\de la fase 1 (semanas)']
+ancho_cols_cm = [4.0]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["1"]
+esperado = [["10"]]
+
+[[tabla]]
+nombre = "s1_2"
+origen_cm = [5.0, 16.5]
+etiquetas_filas = false
+id_plantilla = "s1.{col}"
+cabecera_textos = ['Suma de cuadrados,\\estado original']
+ancho_cols_cm = [4.0]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["2"]
+esperado = [["551"]]
+
+[[tabla]]
+nombre = "s1_3"
+origen_cm = [9.5, 16.5]
+etiquetas_filas = false
+id_plantilla = "s1.{col}"
+cabecera_textos = ['Semana en que termina\\F, estado original']
+ancho_cols_cm = [4.0]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["3"]
+esperado = [["8"]]
+
+[[tabla]]
+nombre = "s1_4"
+origen_cm = [14.0, 16.5]
+etiquetas_filas = false
+id_plantilla = "s1.{col}"
+cabecera_textos = ['Suma de cuadrados tras\\el algoritmo, hasta el final']
+ancho_cols_cm = [4.0]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["4"]
+esperado = [["427"]]
+
+[[tabla]]
+nombre = "im"
+titulo = "Apartados 4 y 5 · Inicio temprano de H a L (semanas desde el fin de G)"
+origen_cm = [0.5, 19.5]
+esquina = "Actividad"
+etiquetas_texto = ['Inicio temprano, duraciones medias', 'Media simulada del inicio temprano']
+id_plantilla = "{fila}.{col}"
+ancho_cols_cm = [5.0, 1.5, 1.5, 1.5, 1.5, 1.5]
+alto_filas_cm = [1.0, 1.0, 1.0]
+filas = ["ini", "med"]
+columnas = ["H", "I", "J", "K", "L"]
+esperado = [["0", "0", "4,2", "0", "7,3"], ["0", "0", "4,8", "0", "8,2"]]
+
+[[tabla]]
+nombre = "cam"
+titulo = "Apartado 4 · Caminos críticos"
+origen_cm = [13.5, 19.5]
+esquina = "N.º"
+cabecera_textos = ['Camino crítico (actividades)']
+etiquetas_texto = ['1', '2']
+id_plantilla = "cam.{fila}"
+distintas = true
+ancho_cols_cm = [1.5, 5.0]
+alto_filas_cm = [1.0, 1.0, 1.0]
+filas = ["1", "2"]
+columnas = ["c"]
+esperado = [["H-J-L"], ["I-J-L"]]
+alternativas = { "1.c" = ["I-J-L", "H–J–L", "I–J–L"], "2.c" = ["H-J-L", "H–J–L", "I–J–L"] }
+
+[[tabla]]
+nombre = "nf"
+titulo = "Apartado 5 · Tiempo temprano del nodo final en cada iteración (semanas desde el fin de G)"
+origen_cm = [0.5, 23.0]
+esquina = "Iteración"
+etiquetas_texto = ['Nodo final (fin de L)']
+id_plantilla = "nf.{col}"
+ancho_cols_cm = [2.0, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["n"]
+columnas = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+esperado = [["11,5", "8", "9,5", "9", "11", "11,5", "11", "8,5", "11", "12"]]
+
+[[tabla]]
+nombre = "s2_1"
+titulo = "Apartados 4 a 6 · Valores sueltos"
+origen_cm = [0.5, 26.0]
+etiquetas_filas = false
+id_plantilla = "s2.{col}"
+cabecera_textos = ['Duración de la fase 2\\(duraciones medias)']
+ancho_cols_cm = [3.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["1"]
+esperado = [["9,4"]]
+
+[[tabla]]
+nombre = "s2_2"
+origen_cm = [4.5, 26.0]
+etiquetas_filas = false
+id_plantilla = "s2.{col}"
+cabecera_textos = ['Inicio temprano de L\\en la iteración 7']
+ancho_cols_cm = [3.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["2"]
+esperado = [["9"]]
+
+[[tabla]]
+nombre = "s2_3"
+origen_cm = [8.5, 26.0]
+etiquetas_filas = false
+id_plantilla = "s2.{col}"
+cabecera_textos = ['Sesgo de convergencia\\del nodo final']
+ancho_cols_cm = [3.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["3"]
+esperado = [["0,9"]]
+
+[[tabla]]
+nombre = "s2_4"
+origen_cm = [12.5, 26.0]
+etiquetas_filas = false
+id_plantilla = "s2.{col}"
+cabecera_textos = ['Error heredado\\del nodo final']
+ancho_cols_cm = [3.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["4"]
+esperado = [["0,9"]]
+
+[[tabla]]
+nombre = "s2_5"
+origen_cm = [16.5, 26.0]
+etiquetas_filas = false
+id_plantilla = "s2.{col}"
+cabecera_textos = ['Error generado\\en el nodo final']
+ancho_cols_cm = [3.5]
+alto_filas_cm = [1.0, 1.5]
+filas = ["v"]
+columnas = ["5"]
+esperado = [["0"]]
+
+# Preguntas y reglas (criterios_rubrica.md). Máximo total 12; nota sobre 10 = total x 10 / 12.
+
+[[pregunta]]
+id = "p1"
+maximo = 2
+[[pregunta.regla]]
+tipo = "escala_columnas"          # 0 errores 2; 1 error 1,5; 2 o más sin columna con 2 o más, 1; si no, 0
+pts = [2, 1.5, 1, 0]
+casillas = ["r1.*.*"]
+agrupar_por = "ultimo"
+
+[[pregunta]]
+id = "p2"
+maximo = 2
+[[pregunta.regla]]
+tipo = "todo_o_nada"              # consumo semanal completo
+pts = [0.5]
+casillas = ["cons.*"]
+[[pregunta.regla]]
+tipo = "por_casilla"              # duración mínima, suma de cuadrados original, semana en que termina F
+pts = [0.5]
+casillas = ["s1.1", "s1.2", "s1.3"]
+
+[[pregunta]]
+id = "p3"
+maximo = 2
+[[pregunta.regla]]
+tipo = "por_casilla"              # suma de cuadrados final
+pts = [0.5]
+casillas = ["s1.4"]
+[[pregunta.regla]]
+tipo = "todo_o_nada"              # Retraso 1 a 3 (casillas con solución)
+pts = [1]
+casillas = ["r3.B.2", "r3.E.2", "r3.E.3"]
+[[pregunta.regla]]
+tipo = "todo_o_nada"              # Retraso elegido (0 equivale a blanco)
+pts = [0.5]
+casillas = ["r3.*.5"]
+
+[[pregunta]]
+id = "p4"
+maximo = 2
+[[pregunta.regla]]
+tipo = "escala_errores"           # caminos críticos, en cualquier orden y distintos
+pts = [1, 0.5, 0]
+casillas = ["cam.1", "cam.2"]
+[[pregunta.regla]]
+tipo = "escala_errores"           # inicio temprano con duraciones medias
+pts = [1, 0.5, 0]
+casillas = ["ini.*"]
+
+[[pregunta]]
+id = "p5"
+maximo = 2
+[[pregunta.regla]]
+tipo = "escala_errores"           # media simulada del inicio temprano
+pts = [0.9, 0.5, 0]
+casillas = ["med.*"]
+[[pregunta.regla]]
+tipo = "por_casilla"              # inicio temprano de L en la iteración 7
+pts = [0.1]
+casillas = ["s2.2"]
+[[pregunta.regla]]
+tipo = "escala_errores"           # nodo final por iteración
+pts = [1, 0.5, 0]
+casillas = ["nf.*"]
+
+[[pregunta]]
+id = "p6"
+maximo = 2
+[[pregunta.regla]]
+tipo = "por_casilla"
+pts = [0.5]
+casillas = ["s2.1", "s2.3", "s2.4", "s2.5"]
