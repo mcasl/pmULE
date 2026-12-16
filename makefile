@@ -3,7 +3,7 @@ sync:
 	uv sync --frozen
 
 dev:
-	uv sync --group dev
+	uv sync --group dev --group examen
 
 lsp:
 	uv sync --group lsp

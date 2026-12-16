@@ -76,3 +76,8 @@ def test_hoja_solucion_lleva_los_valores(ficha):
     s = tablas_tikz(ficha, solucion=True, cuadricula=False)
     for v in ("9,4", "551", "H–J–L", "I–J–L"):
         assert f"color{{blue}}{v}}}" in s
+
+
+def test_ficha_define_donde_dibujar_la_puntuacion(ficha):
+    for clave in ("mini_tabla_cm", "zona_mini_tabla_cm", "caja_nota_cm", "zona_nota_cm", "moodle_tarea"):
+        assert clave in ficha.examen
