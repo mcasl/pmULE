@@ -74,5 +74,5 @@ def test_p5_p6_pesos(ficha):
 
 def test_hoja_solucion_lleva_los_valores(ficha):
     s = tablas_tikz(ficha, solucion=True, cuadricula=False)
-    for v in ("9,4", "551", "H-J-L", "I-J-L"):
+    for v in ("9,4", "551", "H–J–L", "I–J–L"):
         assert f"color{{blue}}{v}}}" in s

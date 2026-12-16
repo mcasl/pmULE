@@ -10,7 +10,7 @@ VACIAS = ("", "_")
 
 def normaliza(texto: str) -> str:
     """Texto comparable: sin espacios, coma decimal como punto, números sin ceros sobrantes, minúsculas."""
-    t = texto.strip().replace(",", ".")
+    t = texto.strip().replace(",", ".").replace("–", "-").replace("—", "-")
     try:
         d = Decimal(t)
     except InvalidOperation:

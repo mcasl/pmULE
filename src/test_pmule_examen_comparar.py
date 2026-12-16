@@ -57,3 +57,8 @@ def test_blanco_como_alternativa_equivale_a_cero(escrito):
 
 def test_blanco_alternativo_no_acepta_otro_valor():
     assert estado_casilla("3", casilla("0", [""])) == "mal"
+
+
+@pytest.mark.parametrize("escrito", ["H-J-L", "H–J–L", "H—J—L", " h-j-l "])
+def test_guiones_equivalentes(escrito):
+    assert estado_casilla(escrito, casilla("H–J–L")) == "ok"

@@ -3,6 +3,12 @@
 id = "aero_2026"
 titulo = "aero_2026"
 fecha = "14 / 12 / 2026"
+enunciado = "aero_2026_enunciado.py"
+solucion = "aero_2026_solucion.py"
+plantilla = "plantillas_examen/aero/hoja_examen_aero.lyx"
+titulo_tabla_girada = "Duraciones muestreadas (semanas)"
+# En el papel no hay visores: se quitan las alusiones a los botones.
+reemplazos_solucion = [[" (avance con los botones)", ""], ["arriba, el cuadro de sumas de cuadrados de cada actividad en cada retraso; abajo, el Gantt correspondiente", "el resultado final"]]
 origen_hoja_cm = [0.245, 0.34]
 titulo_hoja = "HOJA DE RESPUESTAS: un número por casilla, con coma decimal y en semanas. Fuera de ellas no se corrige."
 titulo_hoja_solucion = "HOJA DE RESPUESTAS (SOLUCIÓN): valor correcto de cada casilla, con coma decimal y en semanas."
@@ -126,8 +132,8 @@ ancho_cols_cm = [1.5, 5.0]
 alto_filas_cm = [1.0, 1.0, 1.0]
 filas = ["1", "2"]
 columnas = ["c"]
-esperado = [["H-J-L"], ["I-J-L"]]
-alternativas = { "1.c" = ["I-J-L", "H–J–L", "I–J–L"], "2.c" = ["H-J-L", "H–J–L", "I–J–L"] }
+esperado = [["H–J–L"], ["I–J–L"]]
+alternativas = { "1.c" = ["I–J–L"], "2.c" = ["H–J–L"] }
 
 [[tabla]]
 nombre = "nf"
