@@ -58,7 +58,7 @@ Antimetas (fracaso aunque funcione)
 src/pmule_examen/            paquete (nuevo)
   __main__.py                 CLI:  python -m pmule_examen <orden> ...
   ficha.py                    carga y valida la ficha TOML
-  motor/                      los actuales hoja_examen.py, hoja_examen_flujo.py, hoja_examen_nb.py (movidos, con sus tests)
+  (motor: src/hoja_examen.py, hoja_examen_flujo.py, hoja_examen_nb.py se versionan en su sitio, sin moverlos)
   hoja_respuestas.py          ficha -> tablas TikZ (vacías o rellenas) + geometria.json de casillas
   generar.py                  cuaderno(s) + ficha -> enunciado.lyx/pdf, solucion.lyx/pdf (hoja de respuestas al final)
   escaneo.py                  registro plantilla -> escaneo (homografía, afinado local por grupo)
@@ -118,7 +118,7 @@ El aero_2026 sirve de regresión, en una carpeta de pruebas sin datos personales
 - con un `respuestas.tsv` sintético de 3–4 alumnos que cubra cada regla (`por_casilla`, `escala_errores`, ajustes
   manuales, dudas, redondeo de mitades), `puntuar` da las mismas notas que `puntua.py`;
 - una comprobación hecha a mano una vez contra el `puntuaciones.tsv` real de diciembre: deben coincidir las 56 filas.
-Además se aplican los tests existentes del motor (`test_hoja_examen*.py`) tras moverlos, y `make test` completo.
+Además se aplican los tests existentes del motor (`test_hoja_examen*.py`), y `make test` completo.
 
 ## Decisiones tomadas por mí (para revisar)
 
