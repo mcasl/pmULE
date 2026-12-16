@@ -1,4 +1,4 @@
-.PHONY: sync dev lsp lab kernel clean test test-fast golden test-colecciones colecciones lecciones rapido
+.PHONY: sync dev lsp lab kernel clean test test-fast test-examen golden test-colecciones colecciones lecciones rapido
 sync:
 	uv sync --frozen
 
@@ -26,6 +26,10 @@ test: dev
 # Solo unitarios (segundos); omite la ejecución de los 24 cuadernos
 test-fast: dev
 	cd src && ../.venv/bin/python -m pytest . -q -p no:cacheprovider --ignore=tests_ejercicios
+
+# Solo el paquete de exámenes (pmule_examen)
+test-examen: dev
+	cd src && ../.venv/bin/python -m pytest test_pmule_examen_*.py -q -p no:cacheprovider
 
 # Regenera los golden de los cuadernos (tras un cambio deliberado de comportamiento)
 golden: dev
