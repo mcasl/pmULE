@@ -48,3 +48,13 @@ CLAUDE.md
 
 # HTML renderizados: no se versionan en master; scripts/publica_docs.sh los sube a gh-pages
 docs/
+
+# Exámenes en hoja cuadriculada: datos de alumnos y plantillas locales (nunca en git)
+escaneos/
+respuestas*.tsv
+puntuaciones*.tsv
+notas*.tsv
+carga_moodle*.csv
+plantillas_examen/oxford*
+plantillas_examen/*oxford*
+plantillas_examen/remarkable*

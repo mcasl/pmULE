@@ -1,0 +1,459 @@
+#LyX 2.4 created this file. For more info see https://www.lyx.org/
+\lyxformat 620
+\begin_document
+\begin_header
+\save_transient_properties true
+\origin unavailable
+\textclass article
+\begin_preamble
+% *************************************************
+% Definiciones varias para configurar la salida
+% A tocar por el usuario
+% *************************************************
+
+% Posición del nombre del grado: sin logotipo va justo tras "TITULACIÓN:"; con logotipo, a la derecha de éste
+\def\logomuria{ }
+\def\titpos{([xshift=2mm]titlabel.north east)}
+\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{/Users/mcasl/logo/logo-aeroespacial.png}}; }
+\def\titpos{([xshift=2mm]muria.east |- titlabel.north)} % comentar junto con la línea del logotipo si no se quiere logo
+
+\newif\ifgrande
+%\grandetrue % comentar para letra normal y espacio sencillo
+
+\newif\ifcuadriculado
+\cuadriculadotrue % comentar para quitar cuadriculado
+
+% Define cell dimensions
+\def\cellWidth{0.5cm}
+\def\cellHeight{0.5cm} 
+% Define grid dimensions
+\def\numCols{41}
+\def\numRows{50}
+\def\myVSpace{0.0mm}
+
+\ifgrande
+\def\myVSpace{-3.1mm} % para tamaño de letra 12
+\fi
+
+\def\asignatura{\hrulefill}
+%\def\asignatura{\textcolor{blue}{PROYECTOS}} % Descomentar para activar
+\def\asignatura{\textcolor{blue}{DIRECCIÓN DE PROYECTOS}} % Descomentar para activar
+
+\def\curso{\underline{\hspace{1.5cm}} }
+%\def\curso{2024\,\textemdash  \,2025\; }
+
+\def\fecha{ \underline{\hspace{1cm}} / \underline{\hspace{1cm}} / \underline{\hspace{1cm} } }
+%\def\fecha{ 24 / 10 / 2024\; } 
+
+\def\titulacion{  \underline{\hspace{4cm}} }
+%\def\titulacion{ \textcolor{blue}{Master Universitario en}\\[\myVSpace] \textcolor{blue}{Robótica e Inteligencia Artificial} }
+\def\titulacion{ \textcolor{blue}{Grado en Ingeniería}\\[\myVSpace] \textcolor{blue}{Aeroespacial} }
+
+
+% *************************************************
+% Fin de las definiciones
+% *************************************************
+
+\usepackage{lipsum} 
+
+\pagestyle{empty}
+\synctex=-1
+\usepackage{setspace}
+\usepackage{microtype}
+\onehalfspacing
+
+%\def\background{fondos/background_tikz_parametrizado}
+%\def\background{fondos/background_foto_cuadriculado}  % Disponible si el espaciado o el tamaño de letra hacen sufrir por modificar el fondo también
+%\def\background{fondos/background_foto_sin_cuadricula}  % Disponible si el espaciado o el tamaño de letra hacen sufrir por modificar el fondo también
+
+%
+% Comienzo del Contenido del fichero background_tikz_parametrizado
+%
+
+\makeatletter
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% User specified LaTeX commands.
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\usepackage{background}
+
+\colorlet{grisclaro}{black!15!white}
+%\colorlet{grisclaro}{black!0!white}
+
+
+\backgroundsetup{scale = 1, angle = 0, opacity = 1.0, color=black,
+  contents = {
+\begin{tikzpicture}
+\begin{scope}[scale=1]
+  \node[anchor=north west] (dimia) at (0, 0) {\includegraphics[width=6cm]{/Users/mcasl/logo/logoDimia.pdf}};
+  \ifcuadriculado %Draw grid 
+  \foreach \col in {0,...,\numCols} {
+    \draw[grisclaro] (\col*\cellWidth, -4cm) -- ++(0, -\numRows*\cellHeight);
+  }
+  \foreach \row in {0,...,\numRows} {
+    \draw[grisclaro] (0, -4cm - \row*\cellHeight) -- ++(\numCols*\cellWidth, 0);
+  }
+ \fi
+  \draw (0, -4) rectangle (\numCols*\cellWidth, -4cm -\numRows*\cellHeight);
+\begin{scope}[shift={(0, 0)}, node distance=0.5cm, anchor=east]
+  \node[anchor=north east, text width=12cm, align=left, font=\ttfamily, transform shape] at (20cm, 0) (cajetin) {
+    %EXAMEN DE: \asignatura   \\[\myVSpace]
+    ASIGNATURA: \asignatura   \\[\myVSpace]
+    APELLIDOS:  \hrulefill  \\[\myVSpace]
+    NOMBRE:  \hrulefill  \\[\myVSpace]
+    CURSO: 4 \curso GRUPO: \underline{\hspace{1cm}} ESPECIALIDAD: \hrulefill  \\[\myVSpace]
+    FECHA: \fecha  HOJA N.º \underline{\hspace{2cm}} DE \hrulefill  \\[\myVSpace]
+    FIRMA:
+      };
+  \node[anchor=west, align=left, font=\ttfamily, transform shape] (titlabel) at (0,-3.25) {TITULACIÓN:};
+  \logomuria
+  \node[anchor=north west, at=\titpos, align=left, font=\ttfamily, transform shape] (titulacion) {\titulacion };
+		 \node[anchor=east, align=left, font=\ttfamily, transform shape]  at (16.5,-3.25) {
+		CALIFICACIÓN:};
+   \node[rectangle, draw, anchor=east, minimum width=3cm, minimum height=1cm, transform shape]  at (20,-3.25) {};
+ \end{scope} 
+\end{scope}
+\end{tikzpicture}
+}
+} % end of backgroundsetup
+
+
+\makeatother
+%
+% Fin del Contenido del fichero background_tikz_parametrizado
+%
+
+
+\usepackage{babel}
+\addto\shorthandsspanish{\spanishdeactivate{~<>}}
+\ifgrande
+\doublespacing
+\fi
+
+% *************************************************
+% Texto del cuerpo alineado con la rejilla (celda = \cellHeight)
+% Interlineado = 1 celda (2 celdas en modo grande); \gridtopskip fija
+% la altura de la primera línea base respecto al margen superior.
+% *************************************************
+\makeatletter
+\newlength{\bodyleading}
+\newlength{\gridtopskip}
+\setlength{\gridtopskip}{7.5pt} % ajustar para que la 1ª línea base caiga sobre una línea de la rejilla
+\AtBeginDocument{%
+  \ifgrande
+    \pgfmathsetlength{\bodyleading}{2*\cellHeight/\baselinestretch}%
+  \else
+    \pgfmathsetlength{\bodyleading}{\cellHeight/\baselinestretch}%
+  \fi
+  \fontsize{\f@size}{\bodyleading}\selectfont
+  \setlength{\topskip}{\gridtopskip}%
+  \setlength{\parskip}{0pt}%
+}
+\makeatother
+
+\usepackage[siunitx,RPvoltages,straightvoltages]{circuitikz}
+
+\usepackage{xcolor}
+\colorlet{tintaAzul}{blue!60!black}
+%\color{tintaAzul}
+
+\newcommand*\circled[1]{\tikz[baseline=(char.base)]{
+    \node[shape=circle,draw,inner sep=2pt] (char) {#1};}}
+\end_preamble
+\use_default_options true
+\maintain_unincluded_children no
+\language spanish
+\language_package default
+\inputencoding utf8
+\fontencoding auto
+\font_roman "default" "default"
+\font_sans "default" "default"
+\font_typewriter "default" "default"
+\font_math "auto" "auto"
+\font_default_family default
+\use_non_tex_fonts false
+\font_sc false
+\font_roman_osf false
+\font_sans_osf false
+\font_typewriter_osf false
+\font_sf_scale 100 100
+\font_tt_scale 100 100
+\use_microtype false
+\use_dash_ligatures true
+\graphics default
+\default_output_format default
+\output_sync 1
+\bibtex_command default
+\index_command default
+\float_placement class
+\float_alignment class
+\paperfontsize default
+\spacing single
+\use_hyperref false
+\papersize a4
+\use_geometry true
+\use_package amsmath 1
+\use_package amssymb 1
+\use_package cancel 1
+\use_package esint 1
+\use_package mathdots 1
+\use_package mathtools 1
+\use_package mhchem 1
+\use_package stackrel 1
+\use_package stmaryrd 1
+\use_package undertilde 1
+\cite_engine basic
+\cite_engine_type default
+\biblio_style plain
+\use_bibtopic false
+\use_indices false
+\paperorientation portrait
+\suppress_date false
+\justification true
+\use_refstyle 1
+\use_formatted_ref 0
+\use_minted 0
+\use_lineno 0
+\index Index
+\shortcut idx
+\color #008000
+\end_index
+\leftmargin 1.25cm
+\topmargin 5cm
+\rightmargin 0.75cm
+\bottommargin 5mm
+\secnumdepth 3
+\tocdepth 3
+\paragraph_separation indent
+\paragraph_indentation default
+\is_math_indent 0
+\math_numbering_side default
+\quotes_style english
+\dynamic_quotes 0
+\papercolumns 1
+\papersides 1
+\paperpagestyle empty
+\tablestyle default
+\tracking_changes false
+\output_changes false
+\change_bars false
+\postpone_fragile_content true
+\html_math_output 0
+\html_css_as_file 0
+\html_be_strict false
+\docbook_table_output 0
+\docbook_mathml_prefix 1
+\end_header
+
+\begin_body
+
+\begin_layout Standard
+\noindent
+\series bold
+Ejercicio 14
+\series default
+\end_layout
+
+\begin_layout Standard
+\noindent
+Considere el proyecto cuya información aparece en la tabla adjunta:
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_tabla.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+vskip
+\backslash
+baselineskip
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\noindent
+Muestras simuladas de la duración de cada actividad (una columna por iteración):
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_muestras.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+vskip
+\backslash
+baselineskip
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\noindent
+\series bold
+1. \series default
+Calcule los tres diagramas de Gantt correspondientes al análisis de valor ganado.
+\end_layout
+
+\begin_layout Standard
+\noindent
+\series bold
+2. \series default
+Calcule EV, PV, AC, CPI y SPI para el punto de control actual.
+\end_layout
+
+\begin_layout Standard
+\noindent
+\series bold
+3. \series default
+Calcule utilizando el método de Monte Carlo la duración media y la desviación típica del resto de proyecto que falta por completar. Suponga para ello que la duración aleatoria de las actividades ya empezadas es proporcional a su duración planificada original.
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+newpage
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_gantt_pv.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_gantt_ev.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_gantt_ac.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+newpage
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\begin_layout Standard
+\noindent
+\series bold
+Solución del Ejercicio 14
+\series default
+\end_layout
+
+\begin_layout Standard
+\begin_inset ERT
+status open
+
+\begin_layout Plain Layout
+
+
+\backslash
+input{generado_ej14/ej14_solucion.tex}
+\end_layout
+
+\end_inset
+
+
+\end_layout
+
+\end_body
+\end_document
