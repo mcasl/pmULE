@@ -245,10 +245,18 @@ def actualizar_index(resumen):
                           f"— *{e['variante']}* (nivel {e['nivel']}): {e['subtitulo']}  ")
         bloque.append("")
     examenes = sorted((NOTEBOOKS / "examenes").glob("*/*_enunciado.ipynb")) if (NOTEBOOKS / "examenes").exists() else []
-    if examenes:
-        bloque += ["## Exámenes montados con las plantillas", "",
-                   "Generados con `python -m scripts.colecciones.examen` (enunciado y solución por separado, datos nuevos).  ", ""]
-        for e in examenes:
+    # con ficha.toml es un examen de aula en hoja cuadriculada (python -m pmule_examen); sin ella, uno montado con las plantillas
+    de_aula = [e for e in examenes if (e.parent / "ficha.toml").exists()]
+    montados = [e for e in examenes if e not in de_aula]
+    for titulo, texto, grupo in (
+            ("Exámenes montados con las plantillas",
+             "Generados con `python -m scripts.colecciones.examen` (enunciado y solución por separado, datos nuevos).  ", montados),
+            ("Exámenes de aula en hoja cuadriculada",
+             "Exámenes reales, con su hoja de respuestas y su corrección (`python -m pmule_examen`, ficha en `notebooks/examenes/<examen>/ficha.toml`).  ", de_aula)):
+        if not grupo:
+            continue
+        bloque += [f"## {titulo}", "", texto, ""]
+        for e in grupo:
             nombre = e.parent.name
             bloque.append(f"[{nombre}](examenes/{nombre}/{nombre}_enunciado.html) — enunciado · "
                           f"[solución](examenes/{nombre}/{nombre}_solucion.html)  ")
