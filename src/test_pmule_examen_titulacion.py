@@ -38,3 +38,9 @@ def test_texto_de_la_titulacion_en_dos_lineas():
 def test_titulacion_sin_logo_falla_con_mensaje():
     with pytest.raises(ValueError, match="no hay logo"):
         aplica_titulacion(PLANTILLA, "inexistente")
+
+
+def test_plantilla_no_carga_babel_dos_veces():
+    """LyX ya añade \\usepackage[modifiers...]{babel}; cargarlo también en el preámbulo choca ('Option clash')."""
+    assert r"\usepackage{babel}" not in PLANTILLA
+    assert r"\spanishdeactivate" not in PLANTILLA

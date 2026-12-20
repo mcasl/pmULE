@@ -123,8 +123,7 @@
 %
 
 
-\usepackage{babel}
-\addto\shorthandsspanish{\spanishdeactivate{~<>}}
+% LyX ya carga babel con modifiers.spanish=notilde.noquoting: ~ < > quedan desactivados sin \addto\shorthandsspanish
 \ifgrande
 \doublespacing
 \fi
