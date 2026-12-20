@@ -47,6 +47,38 @@ def rellena_cabecera(lyx: str, fecha: str, total: bool = True) -> str:
     return lyx
 
 
+LOGOS = RAIZ / "plantillas_examen" / "EIIIA" / "logos"
+_LOGO_AERO = r"\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{/Users/mcasl/logo/logo-aeroespacial.png}}; }"
+_TITULACION_AERO = r"\def\titulacion{ \textcolor{blue}{Grado en Ingeniería}\\[\myVSpace] \textcolor{blue}{Aeroespacial} }"
+_TITULACION_BLANCO = r"\def\titulacion{  \underline{\hspace{4cm}} }"
+
+
+def aplica_titulacion(lyx: str, titulacion: str, texto: list[str] | None = None) -> str:
+    """Pone en la cabecera el logo de la titulación (``plantillas_examen/EIIIA/logos/<titulacion>.png|.pdf|.tikz``) y su nombre.
+
+    Sin ``texto`` (dos líneas), «aero» conserva «Grado en Ingeniería Aeroespacial» y las demás dejan el hueco para escribirlo.
+    Un logo ``.tikz`` se guarda en una caja una sola vez, porque su código define macros y se repite en cada hoja.
+    """
+    logo = next((p for e in (".png", ".pdf", ".tikz") if (p := LOGOS / f"{titulacion}{e}").exists()), None)
+    if logo is None:
+        raise ValueError(f"no hay logo para la titulación «{titulacion}» en {LOGOS}")
+    nodo = r"\node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {%s}; "
+    if logo.suffix == ".tikz":
+        nueva = (r"\newsavebox\logotitulacion \AtBeginDocument{\sbox\logotitulacion{\resizebox{1cm}{!}{\input{" + str(logo) + r"}}}}"
+                 + "\n" + r"\def\logomuria{ " + nodo % r"\usebox\logotitulacion" + "}")
+    else:
+        nueva = r"\def\logomuria{ " + nodo % (r"\includegraphics[width=1cm]{" + str(logo) + "}") + "}"
+    if texto:
+        nombre = r"\def\titulacion{ \textcolor{blue}{%s}\\[\myVSpace] \textcolor{blue}{%s} }" % tuple(texto)
+    else:
+        nombre = _TITULACION_AERO if titulacion == "aero" else _TITULACION_BLANCO
+    for a, b in ((_LOGO_AERO, nueva), (_TITULACION_AERO, nombre)):
+        if lyx.count(a) != 1:
+            raise ValueError(f"la plantilla no contiene exactamente una vez: {a}")
+        lyx = lyx.replace(a, b)
+    return lyx
+
+
 def _pagina_giro(gen: Path, nombre: str, ox: float, oy: float, titulo: str) -> tuple[str, str] | None:
     """Página apaisada con la tabla de muestras (``<nombre>_tab2.tex``), arrimada a la derecha y con sus líneas sobre la rejilla.
 
@@ -151,16 +183,19 @@ def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str,
     lyx = salida / f"{nombre}.lyx"
     escribe_lyx(plantilla, lyx, "X")
     cuerpo = rellena_cabecera(lyx.read_text(encoding="utf-8"), ex.get("fecha", ""), total=solucion)
+    cuerpo = aplica_titulacion(cuerpo, ex.get("titulacion", "EIIIA"), ex.get("titulacion_texto"))
     lyx.write_text(cuerpo.replace("generado/ejX_flujo.tex", f"{subdir}/{nombre}_flujo.tex"), encoding="utf-8")
     avisos = [f"errores del cuaderno {fichero}: {errores}"] if errores else []
     avisos += list(flujo.avisos)
     pdf = None
     if lyx_pdf:
+        destino = lyx.with_suffix(".pdf")
+        destino.unlink(missing_ok=True)
         p = subprocess.run([LYX, "--export", "pdf2", lyx.name], cwd=salida, capture_output=True, text=True)
         if p.returncode:
-            avisos.append(f"LyX falló al compilar {lyx.name}: {p.stderr[-500:]}")
-        else:
-            pdf = lyx.with_suffix(".pdf")
+            avisos.append(f"LyX terminó con errores al compilar {lyx.name}: {p.stderr[-500:]}")
+        if destino.exists():                                  # LaTeX puede avisar (p. ej. babel) y aun así producir el PDF
+            pdf = destino
     return {"lyx": lyx, "pdf": pdf, "avisos": avisos}
 
 

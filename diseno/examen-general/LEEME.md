@@ -13,6 +13,8 @@ enunciado = "mi_examen_enunciado.py"      # relativos a la carpeta de la ficha
 solucion = "mi_examen_solucion.py"
 origen_hoja_cm = [0.245, 0.34]            # donde empieza la rejilla del fondo
 titulo_hoja = "HOJA DE RESPUESTAS: ..."
+titulacion = "EIIIA"          # logo de la cabecera: plantillas_examen/EIIIA/logos/<titulacion>.png|.pdf|.tikz (por omisión EIIIA; "aero" = Aeroespacial)
+# titulacion_texto = ["Grado en Ingeniería", "Informática"]   # opcional: nombre del grado en dos líneas; sin él, "aero" lleva el suyo y las demás dejan el hueco
 mini_tabla_cm = [9.945, 5.49, 1.1, 1.25, 0.4, 0.65]   # x, y, ancho, paso, alto cabecera, alto valor
 zona_mini_tabla_cm = [8.4, 4.4, 12.4, 13.6]           # zona para el ajuste local del dibujo
 caja_nota_cm = [17.24, 3.09, 20.24, 4.08]             # casilla CALIFICACIÓN

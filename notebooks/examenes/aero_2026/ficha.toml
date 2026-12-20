@@ -6,6 +6,8 @@ fecha = "14 / 12 / 2026"
 enunciado = "aero_2026_enunciado.py"
 solucion = "aero_2026_solucion.py"
 plantilla = "plantillas_examen/EIIIA/hoja_examen_EIIIA.lyx"
+# Logo y nombre de la titulación (plantillas_examen/EIIIA/logos/<titulacion>.*); por omisión, el emblema vectorial de la EIIIA
+titulacion = "aero"
 titulo_tabla_girada = "Duraciones muestreadas (semanas)"
 # En el papel no hay visores: se quitan las alusiones a los botones.
 reemplazos_solucion = [[" (avance con los botones)", ""], ["arriba, el cuadro de sumas de cuadrados de cada actividad en cada retraso; abajo, el Gantt correspondiente", "el resultado final"]]

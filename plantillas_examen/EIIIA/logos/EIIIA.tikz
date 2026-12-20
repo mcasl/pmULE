@@ -1,0 +1,207 @@
+% Emblema de la EIIIA (Universidad de Leon), redibujado en TikZ con primitivas.
+% Colores planos, contorno uniforme. Unidad: 1 = 0.1 mm (ancho 48.6 mm).
+% Para escalar: cambiar x= e y= (p. ej. x=0.05mm,y=0.05mm para la mitad).
+\definecolor{eVerde}{RGB}{111,221,0}%
+\definecolor{eNaranja}{RGB}{222,110,0}%
+\definecolor{eAmarillo}{RGB}{255,236,0}%
+\definecolor{eOro}{RGB}{222,165,0}%
+\definecolor{eRojo}{RGB}{225,0,0}%
+\definecolor{eAzul}{RGB}{0,160,220}%
+\definecolor{eGrisC}{RGB}{192,192,192}%
+\definecolor{eGrisO}{RGB}{105,105,105}%
+\definecolor{eTinta}{RGB}{35,35,35}%
+\begin{tikzpicture}[x=0.1mm,y=0.1mm,line join=round,line cap=round,
+  o/.style={draw=eTinta,line width=0.13mm},
+  % tubo: trazo de anchura #2 (en 0.1 mm) y color #1, con contorno
+  tubo/.style 2 args={preaction={draw=eTinta,line width=#2*0.1mm+0.26mm},draw=#1,line width=#2*0.1mm}]
+\useasboundingbox (0,0) rectangle (486,583);
+\newcommand\hoja[5]{\filldraw[eVerde,o,shift={(#1,#2)},rotate=#3]
+  (-#4,0) .. controls (-#4/2,#5) and (#4/2,#5) .. (#4,0)
+          .. controls (#4/2,-#5) and (-#4/2,-#5) .. cycle;}%
+
+% ---------------- piezas del centro ----------------
+% Orden: lo que va detras se dibuja entero; los tramos que pasan por delante
+% se repintan despues, recortados (\clip). Asi el aro queda enhebrado en el
+% mastil y en las tres varillas.
+\newcommand\varSup{\draw[tubo={eGrisO}{2}] (65,287) -- (425,287);}%
+\newcommand\varInf{\draw[tubo={eGrisO}{2}] (60,255.7) -- (427,255.7);}%
+\newcommand\varDiag{\draw[tubo={eGrisO}{2}] (95,123) -- (362,391.5);}%
+\newcommand\mastil{\filldraw[eNaranja,o] (233,64.5) rectangle (253,427);}%
+\newcommand\aro[1]{(242.1,273.6) ellipse[x radius=57.8,y radius=44.1,rotate=-45.7]
+                     (243,274.1) ellipse[x radius=41.3,y radius=28.3,rotate=-42.6]}%
+
+% 1. varillas (enteras, detras de todo)
+\varSup \varInf \varDiag
+
+% 2. brazos del regulador y mastil (el mastil tapa las varillas en el hueco del aro)
+\draw[tubo={eNaranja}{10}] (237,409) -- (186,357);
+\draw[tubo={eNaranja}{10}] (249,409) -- (300,357);
+\draw[tubo={eNaranja}{8}]  (201,376) -- (236,341);
+\draw[tubo={eNaranja}{8}]  (285,376) -- (250,341);
+\filldraw[eNaranja,o,shift={(201,376)},rotate=45]  (-4,-7.5) rectangle (4,7.5);
+\filldraw[eNaranja,o,shift={(285,376)},rotate=-45] (-4,-7.5) rectangle (4,7.5);
+\mastil
+
+% 3. aro (tapa el mastil por abajo y las varillas a la izquierda)
+\filldraw[eGrisO,o,even odd rule,shift={(-3,-4)}] \aro{};
+\fill[eGrisO,even odd rule,shift={(-2,-2.7)}] \aro{};
+\fill[eGrisO,even odd rule,shift={(-1,-1.3)}] \aro{};
+\filldraw[eGrisC,o,even odd rule] \aro{};
+
+% 4. tramos que pasan por delante del aro
+\begin{scope} \clip (200,270) rectangle (290,440); \mastil \end{scope}            % mastil, arriba
+\begin{scope} \clip (253,200) rectangle (330,270); \varInf \end{scope}           % varilla inferior, derecha
+\begin{scope} \clip (253,282) rectangle (380,400); \varDiag \end{scope}          % diagonal, arriba a la derecha
+\begin{scope} \clip (253,270) rectangle (330,300); \varSup \end{scope}           % varilla superior, derecha
+
+% 5. bolas del regulador (tapan la diagonal)
+\foreach \s in {1,-1}{
+  \begin{scope}[shift={(243,0)},xscale=\s,shift={(-243,0)}]
+    \filldraw[eNaranja,o] (171.3,341.8) circle (23.8); \filldraw[fill=white,o] (174.3,349.5) circle (7.5);
+  \end{scope}}
+
+% ---------------- aspas, cordones y nudo ----------------
+\filldraw[eOro,o] (125,272) -- (141,270) -- (242,184.5) -- cycle;
+\filldraw[eOro,o] (360,261) -- (368.3,256) -- (246.5,184.5) -- cycle;
+\draw[tubo={eOro}{0.8}] (243,184) -- (57,163);
+\draw[tubo={eOro}{1}] (243.5,181) -- (240,140);
+\draw[tubo={eOro}{1}] (245,181) -- (270,143);
+\filldraw[eOro,o,shift={(244,183.3)},rotate=15] (-3.2,-3.2) rectangle (3.2,3.2);
+
+% ---------------- lanzadera ----------------
+\filldraw[eOro,o] (191.4,95.6) circle (5.5);
+\draw[tubo={eOro}{3}] (305,142.5) -- (311,143.5);
+\draw[tubo={eOro}{3.5}] (308,156) -- (315,131);
+\filldraw[eOro,o] (182,97.5) -- (307,131) -- (301,155.8) -- (222,135)
+   .. controls (216,133.6) and (212,135.8) .. (205,135.8)
+   .. controls (190,135.5) and (172,128) .. (170,118) -- (170,108)
+   .. controls (170,101) and (176,97.5) .. (182,97.5) -- cycle;
+\draw[o] (171,112) .. controls (188,118) and (205,127) .. (222,135);
+\draw[tubo={eOro}{1.4}] (270,132) -- (300,101);
+\filldraw[eOro,o] (300,101) circle (5.5);
+% martillos cruzados
+\begin{scope}[draw=eTinta,line width=0.14mm]
+  \draw (201.6,106.4) -- (210.5,121.3);
+  \draw (214.4,109.6) -- (199.8,118.7);
+  \filldraw[fill=eOro,shift={(211.3,122)},rotate=-22] (-2.8,-1.1) rectangle (2.8,1.1);
+  \filldraw[fill=eOro,shift={(199.3,119.5)},rotate=55] (-2.8,-1.1) rectangle (2.8,1.1);
+\end{scope}
+% "79" (7 con raya)
+\begin{scope}[eTinta,line width=0.14mm]
+  \draw (216.2,127.5) -- (225.5,129.3) .. controls (223.6,124) and (222.2,118) .. (221.6,112.1);
+  \draw (220.2,119.6) -- (227.3,121.3);
+  \draw[rotate around={-10:(233.8,128)}] (233.8,128) ellipse[x radius=4.4,y radius=4];
+  \draw (238.3,127.4) -- (236.6,115.4);
+\end{scope}
+
+% ---------------- corona de laurel (tapa los extremos de varillas e hilos) ----------------
+  \hoja{84.2}{410.1}{-102}{15.3}{11.5}
+  \hoja{400.9}{410.1}{-78}{15.5}{11.6}
+  \hoja{70.2}{395.7}{-81}{20.9}{12.0}
+  \hoja{415.1}{395.4}{-99}{21.2}{12.1}
+  \hoja{91.4}{391.0}{-130}{22.4}{12.8}
+  \hoja{393.9}{391.0}{-50}{22.3}{12.9}
+  \hoja{119.4}{393.2}{-104}{8.5}{5.1}
+  \hoja{366.0}{393.3}{-74}{8.7}{5.3}
+  \hoja{97.0}{375.0}{-168}{15.0}{9.7}
+  \hoja{388.3}{374.9}{168}{15.2}{9.6}
+  \hoja{47.4}{362.2}{-87}{15.1}{11.7}
+  \hoja{437.8}{362.2}{-94}{15.3}{11.6}
+  \hoja{59.3}{345.7}{-114}{22.3}{12.6}
+  \hoja{425.9}{345.7}{-66}{22.4}{12.7}
+  \hoja{37.5}{344.7}{-66}{20.9}{11.8}
+  \hoja{85.6}{355.2}{-87}{8.8}{5.2}
+  \hoja{399.5}{355.4}{-94}{8.7}{5.1}
+  \hoja{447.6}{344.6}{-115}{21.4}{11.7}
+  \hoja{69.0}{331.7}{-152}{15.3}{9.6}
+  \hoja{416.3}{331.7}{153}{15.4}{9.7}
+  \hoja{24.7}{306.1}{-71}{15.3}{11.4}
+  \hoja{460.6}{306.2}{-109}{14.9}{11.5}
+  \hoja{63.3}{309.5}{-73}{8.7}{5.1}
+  \hoja{421.9}{309.8}{-110}{8.7}{5.2}
+  \hoja{40.5}{293.4}{-98}{22.2}{12.6}
+  \hoja{444.8}{293.4}{-81}{22.3}{12.6}
+  \hoja{20.0}{286.5}{-51}{20.8}{11.9}
+  \hoja{465.0}{286.4}{-129}{21.0}{11.9}
+  \hoja{53.6}{282.7}{-136}{14.5}{9.7}
+  \hoja{431.6}{282.7}{136}{14.5}{9.7}
+  \hoja{54.0}{259.7}{-55}{8.9}{4.9}
+  \hoja{431.1}{259.8}{-124}{8.9}{4.8}
+  \hoja{17.5}{246.3}{-56}{15.2}{11.3}
+  \hoja{36.3}{238.1}{-83}{22.1}{12.6}
+  \hoja{448.9}{238.2}{-97}{22.2}{12.9}
+  \hoja{467.6}{246.3}{-125}{15.4}{11.3}
+  \hoja{433.5}{231.0}{-59}{14.6}{10.0}
+  \hoja{51.7}{231.2}{-121}{14.4}{10.1}
+  \hoja{18.5}{226.1}{145}{21.1}{11.8}
+  \hoja{466.7}{226.0}{-145}{21.1}{11.9}
+  \hoja{58.2}{209.4}{139}{8.8}{5.0}
+  \hoja{427.1}{209.4}{-138}{8.5}{5.2}
+  \hoja{47.1}{183.6}{-68}{22.1}{12.7}
+  \hoja{438.3}{183.7}{-112}{22.1}{12.8}
+  \hoja{26.8}{186.6}{140}{15.3}{11.3}
+  \hoja{458.5}{186.5}{-139}{15.2}{11.4}
+  \hoja{63.8}{181.1}{-106}{15.4}{9.8}
+  \hoja{421.6}{180.8}{-74}{15.2}{9.7}
+  \hoja{33.0}{167.2}{161}{20.9}{12.0}
+  \hoja{452.2}{167.2}{-161}{21.3}{12.1}
+  \hoja{75.9}{161.4}{153}{9.0}{5.0}
+  \hoja{409.2}{161.3}{-152}{8.7}{4.9}
+  \hoja{72.2}{133.6}{-52}{22.5}{12.8}
+  \hoja{413.2}{133.8}{-128}{22.5}{12.8}
+  \hoja{88.9}{135.9}{-90}{14.7}{10.1}
+  \hoja{396.2}{135.8}{-91}{14.6}{10.0}
+  \hoja{51.8}{131.0}{156}{15.3}{11.6}
+  \hoja{433.5}{130.9}{-155}{15.3}{11.6}
+  \hoja{105.7}{120.4}{170}{8.8}{5.4}
+  \hoja{379.6}{120.2}{-168}{8.5}{5.4}
+  \hoja{63.0}{114.1}{176}{21.0}{12.2}
+  \hoja{422.0}{114.1}{-176}{21.1}{12.2}
+  \hoja{125.0}{98.9}{-74}{15.2}{9.9}
+  \hoja{360.1}{98.9}{-105}{14.8}{9.9}
+  \hoja{109.4}{92.5}{143}{22.4}{13.0}
+  \hoja{375.8}{92.5}{-143}{22.4}{13.0}
+  \hoja{90.6}{84.4}{171}{15.2}{11.5}
+  \hoja{394.6}{84.4}{-170}{15.1}{11.5}
+  \hoja{145.4}{88.5}{-173}{8.4}{5.3}
+  \hoja{339.8}{88.5}{176}{8.6}{5.3}
+  \hoja{169.7}{73.0}{-59}{15.1}{9.8}
+  \hoja{315.4}{72.8}{-121}{15.2}{9.7}
+  \hoja{105.8}{71.1}{-168}{20.8}{12.2}
+  \hoja{379.4}{71.0}{168}{20.7}{12.2}
+  \hoja{156.3}{62.7}{159}{22.1}{12.9}
+  \hoja{328.9}{62.6}{-159}{22.2}{12.8}
+  \hoja{140.3}{50.0}{-174}{15.3}{11.5}
+  \hoja{344.8}{50.0}{174}{15.3}{11.5}
+  \hoja{158.6}{41.2}{-153}{20.9}{11.9}
+  \hoja{326.8}{41.2}{153}{20.9}{11.8}
+
+% ---------------- lazo ----------------
+\foreach \s in {1,-1}{
+  \begin{scope}[shift={(243.5,0)},xscale=\s,shift={(-243.5,0)}]
+    \filldraw[eNaranja,o] (236,31) -- (210,15) -- (218,1.3) -- (242,27) -- cycle;
+    \filldraw[eNaranja,o] (238.5,44) .. controls (232,55) and (222,70) .. (208,74.5)
+        .. controls (200,76.5) and (193,76) .. (192.8,70)
+        .. controls (192.5,62) and (193,57) .. (196,53)
+        .. controls (205,43) and (225,35) .. (238.5,29) -- cycle;
+    \draw[o] (193,60) .. controls (210,61) and (228,46) .. (238.5,31);
+  \end{scope}}
+\filldraw[eNaranja,o] (239.5,28) rectangle (247.5,44.5);
+
+% ---------------- corona real ----------------
+\draw[o] (175,449.3) .. controls (205,429) and (280,429) .. (312.5,449.3);
+\foreach \s in {1,-1}{
+  \begin{scope}[shift={(243,0)},xscale=\s,shift={(-243,0)}]
+    \draw[tubo={eAmarillo}{6}] (238,547) -- (167,530) .. controls (138,522) and (137,483) .. (175,472);
+    \draw[tubo={eAmarillo}{6}] (238,546) -- (214,538) .. controls (191,532) and (188,490) .. (220,479);
+  \end{scope}}
+\filldraw[eAmarillo,o] (241.6,546) -- (244.4,546) -- (245.6,481) -- (240.4,481) -- cycle;
+\filldraw[eAmarillo,o] (168.8,469.3) .. controls (195,491) and (290,491) .. (320,469.3)
+   -- (312.5,449.3) .. controls (285,466) and (200,466) .. (175,449.3) -- cycle;
+\filldraw[eRojo,o,shift={(207.5,473)},rotate=10]  (-5,-5) rectangle (5,5);
+\filldraw[eRojo,o,shift={(243,477)}]              (-5,-5) rectangle (5,5);
+\filldraw[eRojo,o,shift={(278.5,473)},rotate=-10] (-5,-5) rectangle (5,5);
+\draw[tubo={eAmarillo}{3.5}] (243,556) -- (243,582);
+\draw[tubo={eAmarillo}{3.5}] (231,571.8) -- (255,571.8);
+\filldraw[eAzul,o] (243,551.2) circle (8.5);
+\end{tikzpicture}%
