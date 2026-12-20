@@ -19,14 +19,14 @@ from .ficha import Ficha, carga_ficha
 from .hoja_respuestas import tablas_tikz
 
 RAIZ = Path(__file__).resolve().parents[2]
-PLANTILLA_POR_OMISION = "plantillas_examen/aero/hoja_examen_aero.lyx"
+PLANTILLA_POR_OMISION = "plantillas_examen/EIIIA/hoja_examen_EIIIA.lyx"
 LYX = "/Applications/LyX.app/Contents/MacOS/lyx"
 _MARCA = "@@RESULTADO@@"
 _NUM = re.compile(r"^\s*(\d+)\.\s+")
 
 
 def rellena_cabecera(lyx: str, fecha: str, total: bool = True) -> str:
-    """Rellena la cabecera de la plantilla aero: fecha, «HOJA N.º k DE n», DNI/Pasaporte y paquete lastpage.
+    """Rellena la cabecera de la plantilla EIIIA: fecha, «HOJA N.º k DE n», DNI/Pasaporte y paquete lastpage.
 
     Con total=False el total de hojas queda en blanco para escribirlo a mano.
     """
@@ -89,7 +89,7 @@ def _pagina_giro(gen: Path, nombre: str, ox: float, oy: float, titulo: str) -> t
 
 def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str, subdir: str, solucion: bool, lyx_pdf: bool) -> dict:
     """Genera una variante (enunciado o solución) y devuelve {'lyx', 'pdf', 'avisos'}."""
-    os.environ.setdefault("HOJA_PERFIL", "aero")
+    os.environ.setdefault("HOJA_PERFIL", "EIIIA")
     for p in (RAIZ / "src", RAIZ / "scripts"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))

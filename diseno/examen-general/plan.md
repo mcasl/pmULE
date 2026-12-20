@@ -15,7 +15,7 @@
 - Python 3.12; antes de cada commit `make test-fast`, y `make test` al cerrar (`CLAUDE.md` de pmULE). Los tests se lanzan desde `src/`.
 - Sin rutas absolutas `/Users/...` en código nuevo ni en el motor tocado; la raíz del repo se deduce de `__file__`.
 - Datos de convocatoria (escaneos, `respuestas*.tsv`, `puntuaciones*.tsv`, `notas*.tsv`, `carga_moodle*.csv`) nunca en git.
-- Solo plantilla `aero` en GitHub; `oxford`/`remarkable` quedan locales e ignorados.
+- Solo plantilla `EIIIA` en GitHub; `oxford`/`remarkable` quedan locales e ignorados.
 - No `push --force`; **no se hace `push`**: lo decide Manolo.
 - Aritmética de notas con `Decimal`, redondeo mitad hacia arriba, un decimal (8,25 → 8,3).
 - Comparación de casillas: se normalizan `.` y `,`; en blanco donde hay valor esperado = error; lo escrito donde la solución va en blanco se ignora; `?` = duda.
@@ -36,7 +36,7 @@ Cada línea tiene su test en la tarea que se indica.
 - Crear `src/pmule_examen/{__init__,__main__,ficha,comparar,puntuar,hoja_respuestas,generar,escaneo,corregir,informes}.py`.
 - Crear `src/test_pmule_examen_*.py` (uno por módulo) y `src/tests_examen/` con fixtures sintéticas.
 - Versionar sin cambios de lógica: `src/hoja_examen.py`, `src/hoja_examen_flujo.py`, `src/hoja_examen_nb.py`, `src/anchos_cmr10.json`, `src/test_hoja_examen*.py`, `scripts/hoja_examen_lote.py`.
-- Crear `plantillas_examen/aero/hoja_examen_aero.lyx` (copia de la plantilla del Drive `examen_DP_ej14_prueba.lyx`).
+- Crear `plantillas_examen/EIIIA/hoja_examen_EIIIA.lyx` (copia de la plantilla del Drive `examen_DP_ej14_prueba.lyx`).
 - Crear `notebooks/examenes/aero_2026/ficha.toml`.
 - Modificar `.gitignore`, `CLAUDE.md` (sección de exámenes), `makefile` (`test-examen`).
 
@@ -44,13 +44,13 @@ Cada línea tiene su test en la tarea que se indica.
 
 ### Tarea 1: versionar el motor y blindar los datos
 
-**Archivos:** los de "versionar sin cambios", `plantillas_examen/aero/`, `.gitignore`, `scripts/hoja_examen_lote.py`.
+**Archivos:** los de "versionar sin cambios", `plantillas_examen/EIIIA/`, `.gitignore`, `scripts/hoja_examen_lote.py`.
 
-**Interfaces:** Produce: `scripts/hoja_examen_lote.py` con `POR_PERFIL = {"aero": (PLANTILLA, [])}` y `PLANTILLA` relativa al repo (`plantillas_examen/aero/hoja_examen_aero.lyx`).
+**Interfaces:** Produce: `scripts/hoja_examen_lote.py` con `POR_PERFIL = {"EIIIA": (PLANTILLA, [])}` y `PLANTILLA` relativa al repo (`plantillas_examen/EIIIA/hoja_examen_EIIIA.lyx`).
 
 - [ ] **Paso 1: test** `src/test_pmule_examen_repo.py::test_gitignore_bloquea_datos`: ejecuta `git check-ignore` sobre `escaneos/1-X.png`, `respuestas.tsv`, `puntuaciones.tsv`, `notas.tsv`, `carga_moodle.csv`, `plantillas_examen/oxfordA4.sty`, `plantillas_examen/remarkable_Oxford_azul.pdf`, `plantillas_examen/hoja_de_examen_DP_oxfordA4.lyx`, `plantillas_examen/hoja_de_examen_DP_oxford_rm.lyx`; todos ignorados. Y `test_motor_sin_rutas_absolutas`: ninguna de las líneas de `hoja_examen*.py` y `hoja_examen_lote.py` contiene `/Users/`.
 - [ ] **Paso 2:** ejecutar: debe fallar.
-- [ ] **Paso 3:** añadir las reglas a `.gitignore`; copiar la plantilla `.lyx` del Drive a `plantillas_examen/aero/`; en `hoja_examen_lote.py` quitar los perfiles `oxford`/`remarkable` y la ruta de Drive (`PLANTILLA` relativa a `RAIZ`).
+- [ ] **Paso 3:** añadir las reglas a `.gitignore`; copiar la plantilla `.lyx` del Drive a `plantillas_examen/EIIIA/`; en `hoja_examen_lote.py` quitar los perfiles `oxford`/`remarkable` y la ruta de Drive (`PLANTILLA` relativa a `RAIZ`).
 - [ ] **Paso 4:** `make test-fast`: todos verdes, incluidos `test_hoja_examen*.py`.
 - [ ] **Paso 5: verificación en clon limpio.** Tras el commit, `git clone ~/repos/pmULE /tmp/pmule_limpio && cd /tmp/pmule_limpio && uv sync --group dev && make test-fast`; debe pasar. Borrar `/tmp/pmule_limpio`.
 - [ ] **Paso 6: commit** solo de esas rutas (`git add -- <rutas>`; `git commit -m "Versiona el motor de hoja de examen y la plantilla aero; ignora datos de alumnos" -- <rutas>`). El resto de cambios locales de Manolo (rama `rust-aceleracion`: cuadernos aero_2026 en el índice, `google_colab.txt`, `hpprime/`…) no entra.

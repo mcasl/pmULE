@@ -25,7 +25,7 @@ def test_motor_sin_rutas_absolutas():
         assert "/Users/" not in f.read_text(encoding="utf-8"), f"{f.name} lleva una ruta absoluta"
 
 
-def test_lote_solo_perfil_aero():
+def test_lote_solo_perfil_EIIIA():
     txt = (RAIZ / "scripts/hoja_examen_lote.py").read_text(encoding="utf-8")
     assert "oxford" not in txt and "remarkable" not in txt
-    assert (RAIZ / "plantillas_examen/aero/hoja_examen_aero.lyx").exists()
+    assert (RAIZ / "plantillas_examen/EIIIA/hoja_examen_EIIIA.lyx").exists()

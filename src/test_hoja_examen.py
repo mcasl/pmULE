@@ -210,7 +210,7 @@ def test_perfiles_de_hoja():
     import subprocess
     import sys
     from pathlib import Path
-    for perfil, esperado in {"aero": "38 48", "oxford": "36 50", "remarkable": "30 41"}.items():
+    for perfil, esperado in {"EIIIA": "38 48", "oxford": "36 50", "remarkable": "30 41"}.items():
         r = subprocess.run([sys.executable, "-c", "import hoja_examen as h; print(h.ANCHO_UTIL_CELDAS, h.ALTO_UTIL_CELDAS)"],
                            capture_output=True, text=True, cwd=Path(__file__).parent, env={**os.environ, "HOJA_PERFIL": perfil})
         assert r.stdout.split() == esperado.split(), (perfil, r.stdout, r.stderr)

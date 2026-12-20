@@ -37,7 +37,7 @@ Antimetas (fracaso aunque funcione)
 ## Restricciones
 
 - Python 3.12 con `uv`; `make test` antes de cada commit; sin `push --force` (`CLAUDE.md` de pmULE).
-- Solo plantilla `aero` (A4, rejilla de 0,5 cm). La base `.lyx` se copia al repo desde Drive (`plantillas_examen/aero/`).
+- Solo plantilla `EIIIA` (A4, rejilla de 0,5 cm). La base `.lyx` se copia al repo desde Drive (`plantillas_examen/EIIIA/`).
 - El código vive en `src/` (los tests se lanzan desde `src/`); nada del paper ni de los experimentos entra aquí.
 - Los datos de cada convocatoria viven fuera del repo, en una carpeta de trabajo que se pasa por parámetro.
 
@@ -65,7 +65,7 @@ src/pmule_examen/            paquete (nuevo)
   corregir.py                 estados + escaneo -> círculos rojos en las casillas mal
   puntuar.py                  estados + reglas de la ficha -> puntuaciones, notas, mini tabla sobre el escaneo
   informes.py                 notas.tsv, CSV de carga de Moodle, rúbrica pública (markdown)
-plantillas_examen/aero/       base .lyx de la hoja A4 + logo (única plantilla en GitHub)
+plantillas_examen/EIIIA/       base .lyx de la hoja A4 + logo (única plantilla en GitHub)
 notebooks/examenes/<id>/      <id>_enunciado.py, <id>_solucion.py, ficha.toml     (aero_2026 migrado aquí como ejemplo)
 ```
 
@@ -73,7 +73,7 @@ notebooks/examenes/<id>/      <id>_enunciado.py, <id>_solucion.py, ficha.toml   
 
 Tres bloques:
 
-- `[examen]`: id, título, fecha, asignatura, número de hojas, campos de cabecera (DNI/Pasaporte…), perfil `aero`.
+- `[examen]`: id, título, fecha, asignatura, número de hojas, campos de cabecera (DNI/Pasaporte…), perfil `EIIIA`.
 - `[[tabla]]`: cada tabla de la hoja de respuestas con su posición en celdas de 0,5 cm, columnas, filas y, por casilla,
   `id` (p. ej. `r1.A.1`), valor esperado (fijo o referenciado a la solución), alternativas aceptadas (`427/527`) y
   casillas `libres` que no puntúan (`ignorada`). La misma tabla sirve para imprimirla vacía, rellenarla en la solución y

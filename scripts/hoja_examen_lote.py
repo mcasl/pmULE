@@ -28,8 +28,8 @@ for _i, _a in enumerate(sys.argv):
 
 from hoja_examen_flujo import genera_ejercicio  # noqa: E402
 
-PLANTILLA = RAIZ / "plantillas_examen" / "aero" / "hoja_examen_aero.lyx"
-POR_PERFIL = {"aero": (PLANTILLA, [])}
+PLANTILLA = RAIZ / "plantillas_examen" / "EIIIA" / "hoja_examen_EIIIA.lyx"
+POR_PERFIL = {"EIIIA": (PLANTILLA, [])}
 LYX = "/Applications/LyX.app/Contents/MacOS/lyx"
 
 CUERPO = r"""\begin_body
@@ -68,8 +68,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("salida", type=Path)
     ap.add_argument("numeros", nargs="+")
-    ap.add_argument("--perfil", choices=sorted(POR_PERFIL), default="aero",
-                    help="aero (A4, el único perfil versionado)")
+    ap.add_argument("--perfil", choices=sorted(POR_PERFIL), default="EIIIA",
+                    help="EIIIA (A4, el único perfil versionado)")
     ap.add_argument("--plantilla", type=Path, default=None, help="por omisión, la del perfil")
     ap.add_argument("--lyx", action="store_true", help="compila cada .lyx con LyX (pdf2)")
     a = ap.parse_args()

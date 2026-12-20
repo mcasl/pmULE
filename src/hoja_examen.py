@@ -2,7 +2,7 @@
 
 Esto **no** es el renderizado principal de los ejercicios (para eso están los cuadernos, con
 ``pmule.py``): solo sirve para escribir un ejercicio en hojas de examen cuadriculadas como la
-plantilla ``hoja_de_examen_DP_aero.lyx``.
+plantilla ``hoja_examen_EIIIA.lyx``.
 
 Idea
 ----
@@ -48,11 +48,11 @@ CELDA_CM = 0.5            # lado de la celda de la rejilla, en cm
 PT_A_CM = 2.54 / 72.27    # puntos TeX → cm
 # Perfiles de hoja (celdas útiles de ancho y de alto). Se elige con la variable de entorno HOJA_PERFIL (o ``--perfil`` en
 # scripts/hoja_examen_lote.py) antes de importar el módulo; la celda es siempre de 0,5 cm:
-#   aero        A4 de la hoja de examen DP (márgenes 1,25/0,75 cm)
+#   EIIIA       A4 de la hoja de examen DP (márgenes 1,25/0,75 cm)
 #   oxford      A4 con el fondo Oxford (rejilla 5 mm de 36 columnas; el pie deja 50 filas de texto)
 #   remarkable  hoja Oxford de la reMarkable Paper Pro reducida a celda de 0,5 cm (30 x 41 celdas, página 3:4)
-PERFILES = {"aero": (38, 48), "oxford": (36, 50), "remarkable": (30, 41)}
-PERFIL = os.environ.get("HOJA_PERFIL", "aero")
+PERFILES = {"EIIIA": (38, 48), "oxford": (36, 50), "remarkable": (30, 41)}
+PERFIL = os.environ.get("HOJA_PERFIL", "EIIIA")
 ANCHO_UTIL_CELDAS, ALTO_UTIL_CELDAS = PERFILES[PERFIL]
 BASE_CM = 0.13            # línea base del texto sobre el borde inferior de su celda
 RELLENO_CM = 0.12         # holgura entre el texto de una celda de tabla y sus líneas
