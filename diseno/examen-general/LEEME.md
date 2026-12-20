@@ -15,6 +15,7 @@ origen_hoja_cm = [0.245, 0.34]            # donde empieza la rejilla del fondo
 titulo_hoja = "HOJA DE RESPUESTAS: ..."
 # titulo_tabla_girada = "..."   # solo si el cuaderno produce una tabla de muestras que va girada en página aparte (aero_2026)
 titulacion = "EIIIA"          # logo de la cabecera: plantillas_examen/EIIIA/logos/<titulacion>.png|.pdf|.tikz (por omisión EIIIA; "aero" = Aeroespacial)
+# cuadricula_hoja_respuestas = false   # opcional: la hoja de respuestas sin la cuadrícula de fondo (por omisión la lleva)
 # titulacion_texto = ["Grado en Ingeniería", "Informática"]   # opcional: nombre del grado en dos líneas; sin él, "aero" lleva el suyo y las demás dejan el hueco
 mini_tabla_cm = [9.945, 5.49, 1.1, 1.25, 0.4, 0.65]   # x, y, ancho, paso, alto cabecera, alto valor
 zona_mini_tabla_cm = [8.4, 4.4, 12.4, 13.6]           # zona para el ajuste local del dibujo: debe incluir líneas de alguna tabla, si no el ajuste se descoloca

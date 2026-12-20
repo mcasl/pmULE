@@ -129,6 +129,11 @@ def _pagina_giro(gen: Path, nombre: str, ox: float, oy: float, titulo: str) -> t
     return nombre, pagina
 
 
+def con_cuadricula(ex: dict, solucion: bool) -> bool:
+    """¿Lleva la hoja de respuestas la cuadrícula de fondo? Sí por omisión; la solución nunca."""
+    return (not solucion) and bool(ex.get("cuadricula_hoja_respuestas", True))
+
+
 def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str, subdir: str, solucion: bool, lyx_pdf: bool) -> dict:
     """Genera una variante (enunciado o solución) y devuelve {'lyx', 'pdf', 'avisos'}."""
     os.environ.setdefault("HOJA_PERFIL", "EIIIA")
@@ -186,7 +191,7 @@ def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str,
         entrada = "\\input{" + subdir + "/" + nombre + "_tab2.tex}\n"
         if entrada in texto:
             texto = texto.replace(entrada, giro[1] + ("\\newpage\n" if solucion else ""))
-    texto += tablas_tikz(ficha, solucion=solucion, cuadricula=not solucion)
+    texto += tablas_tikz(ficha, solucion=solucion, cuadricula=con_cuadricula(ex, solucion))
     tex.write_text(texto, encoding="utf-8")
     shutil.rmtree(gen / "_tmp_figs", ignore_errors=True)
 

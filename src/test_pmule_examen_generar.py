@@ -110,3 +110,10 @@ def test_segunda_tabla_no_se_gira_si_la_ficha_no_lo_pide(tmp_path):
     genera_examen(tmp_path / "ficha.toml", tmp_path / "s")
     flujo = (tmp_path / "s/generado/demo_2026_flujo.tex").read_text(encoding="utf-8")
     assert "_tab2.tex" in flujo and "rotate=-90" not in flujo
+
+
+def test_cuadricula_de_la_hoja_de_respuestas_es_opcional():
+    from pmule_examen.generar import con_cuadricula
+    assert con_cuadricula({}, solucion=False) is True                                   # como hasta ahora
+    assert con_cuadricula({"cuadricula_hoja_respuestas": False}, solucion=False) is False
+    assert con_cuadricula({"cuadricula_hoja_respuestas": True}, solucion=True) is False  # la solución nunca lleva
