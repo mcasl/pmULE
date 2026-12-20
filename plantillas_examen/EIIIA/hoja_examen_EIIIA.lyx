@@ -75,6 +75,8 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning}
 \usepackage{background}
+\usepackage{qrcode}
+\def\codigohoja{sin-id|}   % generar lo sustituye por «<id del examen>|»; el QR lleva «<id>|<n.º de hoja>»
 
 \colorlet{grisclaro}{black!15!white}
 %\colorlet{grisclaro}{black!0!white}
@@ -94,6 +96,13 @@
   }
  \fi
   \draw (0, -4) rectangle (\numCols*\cellWidth, -4cm -\numRows*\cellHeight);
+  % marcas de calibración: cuatro cuadrados de 0,3 cm dentro de las esquinas del marco (centros en cm de hoja:
+  % 0.545/20.445 y 4.64/29.04). escaneo.py las localiza para registrar el escaneo; si se mueven, cambiar MARCAS_CM allí.
+  \foreach \mx/\my in {0.3/-4.3, 20.2/-4.3, 0.3/-28.7, 20.2/-28.7} {
+    \fill (\mx cm-0.15cm, \my cm-0.15cm) rectangle (\mx cm+0.15cm, \my cm+0.15cm);
+  }
+  % código de la hoja (QR) en el hueco entre el logo y el cajetín
+  \node[anchor=north west, inner sep=0] at (6.2cm, -0.1cm) {\qrcode[height=1.6cm]{\codigohoja\thepage}};
 \begin{scope}[shift={(0, 0)}, node distance=0.5cm, anchor=east]
   \node[anchor=north east, text width=12cm, align=left, font=\ttfamily, transform shape] at (20cm, 0) (cajetin) {
     %EXAMEN DE: \asignatura   \\[\myVSpace]

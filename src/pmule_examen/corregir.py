@@ -9,7 +9,7 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-from .escaneo import CMPX, MINIMO_REGISTRO, RegistroFallido, refina, registra
+from .escaneo import CMPX, MINIMO_REGISTRO, RegistroFallido, identifica_hoja, refina, registra
 from .ficha import Ficha
 
 
@@ -35,7 +35,11 @@ def corrige_alumno(escaneo: Path, estados: dict[str, str], ficha: Ficha, plantil
     if img is None:
         raise RegistroFallido(f"no se pudo leer {escaneo}")
     h, w = img.shape[:2]
-    H, cc, ls = registra(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), plantilla)
+    gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    codigo = identifica_hoja(gris, plantilla.shape)          # los escaneos sin código (antiguos) se corrigen igual
+    if codigo and codigo[0] != ficha.examen["id"]:
+        raise RegistroFallido(f"la hoja es de otro examen ({codigo[0]}), no de {ficha.examen['id']}")
+    H, cc, ls = registra(gris, plantilla)
     if cc < MINIMO_REGISTRO:
         raise RegistroFallido(f"correlación {cc:.2f} < {MINIMO_REGISTRO}: el escaneo no se alinea con la plantilla")
     lw = cv2.warpPerspective(ls, H, (w, h), flags=cv2.WARP_INVERSE_MAP | cv2.INTER_LINEAR)

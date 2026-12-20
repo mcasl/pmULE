@@ -67,6 +67,18 @@ python -m pmule_examen informes FICHA --puntuaciones puntuaciones.tsv --alumnos 
 Un «?» en la transcripción es una casilla ilegible: puntúa como correcta y, si cambiara la nota con el valor contrario, la puntuación sale en naranja.
 Un `ajustes_manuales.tsv` (`n pregunta valor motivo`) manda sobre el criterio de esa pregunta.
 
+### Marcas de calibración y código de hoja
+
+La plantilla EIIIA imprime cuatro cuadrados negros de 0,3 cm dentro de las esquinas del marco y, en la cabecera
+(entre el logo y el cajetín), un código QR con `<id del examen>|<n.º de hoja>` (`generar` pone el `id` de la ficha).
+
+- `escaneo.registra` parte de las cuatro marcas (`detecta_marcas`, homografía) y afina por contenido; si falta alguna,
+  o así no correlaciona, vuelve al registro solo por contenido, de modo que los escaneos antiguos (sin marcas) se corrigen igual.
+- `corregir` lee el QR (`identifica_hoja`); si es de otro examen lanza `RegistroFallido`. Un QR ilegible o ausente no es error.
+- Las marcas están a 0,55 cm del borde de la hoja: el escáner no debe recortar ni desplazar más de ~1 cm.
+- Si se mueven las marcas en la plantilla, hay que cambiar `MARCAS_CM` (y `ZONA_CODIGO_CM` para el QR) en `escaneo.py`.
+- El `id` de la ficha no puede llevar `|`.
+
 ## 3. Datos de alumnos
 
 No entran nunca en el repo: trabaja en una carpeta fuera de él (`~/examen_<id>/`). `.gitignore` bloquea `escaneos/`, `respuestas*.tsv`,

@@ -47,6 +47,16 @@ def rellena_cabecera(lyx: str, fecha: str, total: bool = True) -> str:
     return lyx
 
 
+def aplica_codigo(lyx: str, id_examen: str) -> str:
+    """Pone el id del examen en el código QR de cada hoja (el QR lleva «<id>|<n.º de hoja>»)."""
+    if "|" in id_examen or not id_examen.strip():
+        raise ValueError(f"el id del examen no puede estar vacío ni llevar «|»: {id_examen!r}")
+    viejo = r"\def\codigohoja{sin-id|}"
+    if lyx.count(viejo) != 1:
+        raise ValueError("la plantilla no define \\codigohoja")
+    return lyx.replace(viejo, r"\def\codigohoja{" + id_examen + "|}")
+
+
 LOGOS = RAIZ / "plantillas_examen" / "EIIIA" / "logos"
 _LOGO_AERO = r"\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{/Users/mcasl/logo/logo-aeroespacial.png}}; }"
 _TITULACION_AERO = r"\def\titulacion{ \textcolor{blue}{Grado en Ingeniería}\\[\myVSpace] \textcolor{blue}{Aeroespacial} }"
@@ -184,6 +194,8 @@ def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str,
     escribe_lyx(plantilla, lyx, "X")
     cuerpo = rellena_cabecera(lyx.read_text(encoding="utf-8"), ex.get("fecha", ""), total=solucion)
     cuerpo = aplica_titulacion(cuerpo, ex.get("titulacion", "EIIIA"), ex.get("titulacion_texto"))
+    if r"\codigohoja" in cuerpo:                       # plantillas sin código (otras) se dejan como están
+        cuerpo = aplica_codigo(cuerpo, ex["id"])
     lyx.write_text(cuerpo.replace("generado/ejX_flujo.tex", f"{subdir}/{nombre}_flujo.tex"), encoding="utf-8")
     avisos = [f"errores del cuaderno {fichero}: {errores}"] if errores else []
     avisos += list(flujo.avisos)
