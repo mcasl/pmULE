@@ -99,3 +99,14 @@ def test_orden_generar_de_la_linea_de_comandos(tmp_path, capsys):
     assert main(["generar", str(tmp_path / "ficha.toml"), "--salida", str(tmp_path / "s")]) == 0
     assert "demo_2026.lyx" in capsys.readouterr().out
     assert (tmp_path / "s/demo_2026_solucion.lyx").exists()
+
+
+def test_segunda_tabla_no_se_gira_si_la_ficha_no_lo_pide(tmp_path):
+    """El giro de la tabla de muestras es solo de los exámenes que lo piden con titulo_tabla_girada."""
+    dos_tablas = CUADERNO + "\n# %%\nimport pandas as pd\npd.DataFrame({'a': [1]})\n\n# %%\npd.DataFrame({'b': [2]})\n"
+    (tmp_path / "demo_enunciado.py").write_text(dos_tablas, encoding="utf-8")
+    (tmp_path / "demo_solucion.py").write_text(dos_tablas, encoding="utf-8")
+    (tmp_path / "ficha.toml").write_text(FICHA, encoding="utf-8")
+    genera_examen(tmp_path / "ficha.toml", tmp_path / "s")
+    flujo = (tmp_path / "s/generado/demo_2026_flujo.tex").read_text(encoding="utf-8")
+    assert "_tab2.tex" in flujo and "rotate=-90" not in flujo

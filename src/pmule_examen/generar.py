@@ -171,7 +171,7 @@ def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str,
 
     tex = gen / f"{nombre}_flujo.tex"
     texto = tex.read_text(encoding="utf-8")
-    giro = _pagina_giro(gen, nombre, ox, oy, ex.get("titulo_tabla_girada", "Duraciones muestreadas (semanas)"))
+    giro = _pagina_giro(gen, nombre, ox, oy, ex["titulo_tabla_girada"]) if "titulo_tabla_girada" in ex else None
     if giro:
         entrada = "\\input{" + subdir + "/" + nombre + "_tab2.tex}\n"
         if entrada in texto:
