@@ -7779,7 +7779,8 @@ class ProjectGraph:
                            else ("orange!80!black" if (u, v) in arcos_activos else None))
                 if col_act:
                     estilo += [col_act, "ultra thick"]
-                elif u in criticos and v in criticos:
+                elif u in criticos and v in criticos and EF[u] == ES[v]:
+                    # arco crítico: ambos nodos críticos Y dependencia sin holgura (EF_u = ES_v)
                     estilo += ["red", "very thick"]
                 elif atenuar:
                     estilo.append(GRIS)
