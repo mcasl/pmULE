@@ -58,9 +58,17 @@ def aplica_codigo(lyx: str, id_examen: str) -> str:
 
 
 LOGOS = RAIZ / "plantillas_examen" / "EIIIA" / "logos"
-_LOGO_AERO = r"\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{/Users/mcasl/logo/logo-aeroespacial.png}}; }"
+_LOGO_AERO = r"\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{logos/aero.png}}; }"
 _TITULACION_AERO = r"\def\titulacion{ \textcolor{blue}{Grado en Ingeniería}\\[\myVSpace] \textcolor{blue}{Aeroespacial} }"
 _TITULACION_BLANCO = r"\def\titulacion{  \underline{\hspace{4cm}} }"
+
+
+def aplica_rutas_logos(lyx: str) -> str:
+    """Pone la ruta absoluta (en este equipo) del logo del departamento, que la plantilla da relativa a su carpeta."""
+    viejo = r"{logos/logoDimia.pdf}"
+    if lyx.count(viejo) != 1:
+        raise ValueError("la plantilla no contiene exactamente una vez el logo del departamento")
+    return lyx.replace(viejo, "{" + str(LOGOS / "logoDimia.pdf") + "}")
 
 
 def aplica_titulacion(lyx: str, titulacion: str, texto: list[str] | None = None) -> str:
@@ -198,6 +206,7 @@ def _variante(ficha: Ficha, base: Path, salida: Path, fichero: str, nombre: str,
     lyx = salida / f"{nombre}.lyx"
     escribe_lyx(plantilla, lyx, "X")
     cuerpo = rellena_cabecera(lyx.read_text(encoding="utf-8"), ex.get("fecha", ""), total=solucion)
+    cuerpo = aplica_rutas_logos(cuerpo)
     cuerpo = aplica_titulacion(cuerpo, ex.get("titulacion", "EIIIA"), ex.get("titulacion_texto"))
     if r"\codigohoja" in cuerpo:                       # plantillas sin código (otras) se dejan como están
         cuerpo = aplica_codigo(cuerpo, ex["id"])

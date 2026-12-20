@@ -14,7 +14,7 @@
 % Posición del nombre del grado: sin logotipo va justo tras "TITULACIÓN:"; con logotipo, a la derecha de éste
 \def\logomuria{ }
 \def\titpos{([xshift=2mm]titlabel.north east)}
-\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{/Users/mcasl/logo/logo-aeroespacial.png}}; }
+\def\logomuria{ \node[anchor=west] (muria) at ([xshift=2mm]titlabel.east) {\includegraphics[width=1cm]{logos/aero.png}}; }
 \def\titpos{([xshift=2mm]muria.east |- titlabel.north)} % comentar junto con la línea del logotipo si no se quiere logo
 
 \newif\ifgrande
@@ -86,7 +86,7 @@
   contents = {
 \begin{tikzpicture}
 \begin{scope}[scale=1]
-  \node[anchor=north west] (dimia) at (0, 0) {\includegraphics[width=6cm]{/Users/mcasl/logo/logoDimia.pdf}};
+  \node[anchor=north west] (dimia) at (0, 0) {\includegraphics[width=6cm]{logos/logoDimia.pdf}};
   \ifcuadriculado %Draw grid 
   \foreach \col in {0,...,\numCols} {
     \draw[grisclaro] (\col*\cellWidth, -4cm) -- ++(0, -\numRows*\cellHeight);

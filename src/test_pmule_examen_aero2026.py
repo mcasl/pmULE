@@ -79,5 +79,5 @@ def test_hoja_solucion_lleva_los_valores(ficha):
 
 
 def test_ficha_define_donde_dibujar_la_puntuacion(ficha):
-    for clave in ("mini_tabla_cm", "zona_mini_tabla_cm", "caja_nota_cm", "zona_nota_cm", "moodle_tarea"):
+    for clave in ("mini_tabla_cm", "zona_mini_tabla_cm", "caja_nota_cm", "zona_nota_cm"):
         assert clave in ficha.examen

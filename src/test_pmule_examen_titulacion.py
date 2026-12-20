@@ -44,3 +44,16 @@ def test_plantilla_no_carga_babel_dos_veces():
     """LyX ya añade \\usepackage[modifiers...]{babel}; cargarlo también en el preámbulo choca ('Option clash')."""
     assert r"\usepackage{babel}" not in PLANTILLA
     assert r"\spanishdeactivate" not in PLANTILLA
+
+
+def test_la_plantilla_no_lleva_rutas_de_un_equipo():
+    lyx = (LOGOS.parent / "hoja_examen_EIIIA.lyx").read_text(encoding="utf-8")
+    assert "/Users/" not in lyx and "/home/" not in lyx
+
+
+def test_generar_apunta_los_logos_a_la_carpeta_del_repositorio():
+    from pmule_examen.generar import aplica_rutas_logos
+    lyx = (LOGOS.parent / "hoja_examen_EIIIA.lyx").read_text(encoding="utf-8")
+    r = aplica_rutas_logos(lyx)
+    assert str(LOGOS / "logoDimia.pdf") in r
+    assert (LOGOS / "logoDimia.pdf").exists()

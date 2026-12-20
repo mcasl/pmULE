@@ -17,7 +17,6 @@ mini_tabla_cm = [9.945, 5.49, 1.1, 1.25, 0.4, 0.65]
 zona_mini_tabla_cm = [8.4, 4.4, 12.4, 13.6]
 caja_nota_cm = [17.2383, 3.0904, 20.2439, 4.081]
 zona_nota_cm = [16.0, 2.2, 20.7, 4.7]
-moodle_tarea = "Calificación examen segundo bloque (2026-12-14) (Real)"
 titulo_hoja = "HOJA DE RESPUESTAS: un número por casilla, con coma decimal y en semanas. Fuera de ellas no se corrige."
 titulo_hoja_solucion = "HOJA DE RESPUESTAS (SOLUCIÓN): valor correcto de cada casilla, con coma decimal y en semanas."
 titulo_hoja_pos_cm = [0.5, 4.0]
